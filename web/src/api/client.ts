@@ -20,6 +20,9 @@ import type {
   ModelOptions,
   ModelResult,
   OsmOptions,
+  PanoramaOptions,
+  PanoramaResult,
+  PanoramaView,
   QualityEstimate,
   SizeEstimate,
   SketchfabExportRequest,
@@ -323,7 +326,38 @@ export function toQualityEstimates(r: EstimateResponse): QualityEstimate[] | und
   return list.length ? list : undefined
 }
 
+/** Image width for a field of view: about 18 px per degree, 1000 to 4000 px (drafts are capped at 1000 by the API). */
+export function panoramaWidth(fov: number): number {
+  return Math.round(Math.min(4000, Math.max(1000, fov * 18)))
+}
+
+export function panoramaPath(v: PanoramaView, o: PanoramaOptions, draft: boolean): string {
+  const r = (n: number, d: number) => +n.toFixed(d)
+  return `/api/panorama?${query({
+    lat: r(v.lat, 6),
+    lon: r(v.lon, 6),
+    azimuth: r(v.azimuth, 2),
+    fov: r(v.fov, 1),
+    distance: r(v.distanceKm, 1),
+    height: r(v.height, 1),
+    width: panoramaWidth(v.fov),
+    draft: draft || null,
+    imageryProvider: o.textured ? o.imageryProvider : null,
+    textureQuality: o.textured ? o.textureQuality : null,
+  })}`
+}
+
+/** Only an image data URL is accepted from the API (bound to `<img src>`). */
+export function toPanoramaResult(r: PanoramaResult): PanoramaResult {
+  if (!/^data:image\/(jpeg|png|webp);base64,/.test(r.image)) throw new ApiError(500, 'Unexpected panorama image.')
+  return { ...r, peaks: r.peaks ?? [], places: (r.places ?? []).filter((p) => p.kind === 'city' || p.kind === 'town'), attributions: r.attributions ?? [] }
+}
+
 export const api = {
+  async panorama(v: PanoramaView, o: PanoramaOptions, draft: boolean, signal?: AbortSignal): Promise<PanoramaResult> {
+    return toPanoramaResult(await request<PanoramaResult>(panoramaPath(v, o, draft), { signal }))
+  },
+
   datasets: () => request<Dataset[]>('/api/dataset'),
 
   imagery: () => request<ImageryProvider[]>('/api/imagery'),

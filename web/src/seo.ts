@@ -43,6 +43,12 @@ export const INDEXED_PAGES: PageSeo[] = [
       'Download the georeferenced satellite texture, normal map and 16-bit height map of any area, with world files.',
   },
   {
+    path: '/panorama',
+    title: 'Panorama · Elevation API',
+    description:
+      'See the view from any point on Earth: a panorama of the skyline with the names of the summits in sight, up to 200 km away.',
+  },
+  {
     path: '/elevation',
     title: 'Elevation · Elevation API',
     description: 'Get the elevation of any point on Earth, or draw a path and get its elevation profile.',

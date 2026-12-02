@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-import { ArrowRight, Images, Layers, Mountain, Route, Spline } from '@lucide/vue'
+import { ArrowRight, Images, Layers, Mountain, MountainSnow, Route, Spline } from '@lucide/vue'
 import HeroShowcase from '@/components/HeroShowcase.vue'
 import NewBadge from '@/components/NewBadge.vue'
 import SupportBlock from '@/components/SupportBlock.vue'
@@ -23,6 +23,13 @@ const tools = [
     icon: Layers,
     title: 'Textures',
     text: 'Get the georeferenced satellite texture, normal map and height map of any area.',
+    isNew: true,
+  },
+  {
+    to: '/panorama',
+    icon: MountainSnow,
+    title: 'Panorama',
+    text: 'Pick a viewpoint and a direction: see the skyline from there, with the names of the summits in sight.',
     isNew: true,
   },
   {
@@ -51,7 +58,7 @@ const tools = [
     </section>
 
     <section class="mx-auto max-w-6xl px-4 pb-16">
-      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <RouterLink v-for="t in tools" :key="t.to" :to="t.to" class="card group p-6 transition-colors hover:border-accent">
           <component :is="t.icon" class="size-6 text-accent" />
           <h2 class="mt-4 flex items-center gap-1 font-semibold">

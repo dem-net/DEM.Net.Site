@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { Heart, Menu, X } from '@lucide/vue'
 import BrandIcon from '@/components/BrandIcon.vue'
+import NavMenu from '@/components/NavMenu.vue'
 import NewBadge from '@/components/NewBadge.vue'
 import { socialLinks } from '@/content/links'
 import logo from '@/assets/DEMnet_logo_long.png'
@@ -20,8 +21,12 @@ const tools: { to: string; label: string; isNew?: boolean }[] = [
   { to: '/terrain', label: 'Map to 3D' },
   { to: '/gpx', label: 'GPX to 3D' },
   { to: '/textures', label: 'Textures', isNew: true },
+  { to: '/panorama', label: 'Panorama', isNew: true },
   { to: '/elevation', label: 'Elevation' },
 ]
+/** Desktop header: the first tool stays a link, the others are grouped in a dropdown. */
+const mainTool = tools[0]!
+const moreTools = tools.slice(1)
 /** Header shows contact channels; the footer also lists Sketchfab. */
 const headerSocial = socialLinks.filter((l) => l.brand !== 'sketchfab')
 const pages: { to: string; label: string; isNew?: boolean }[] = [
@@ -44,14 +49,23 @@ const pages: { to: string; label: string; isNew?: boolean }[] = [
 
         <div class="hidden flex-1 items-center gap-1 lg:flex">
           <RouterLink
-            v-for="l in [...tools, ...pages]"
+            :to="mainTool.to"
+            class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap text-ink-2 hover:bg-subtle hover:text-ink"
+            active-class="!bg-accent-soft !text-accent font-medium"
+          >
+            {{ mainTool.label }}
+            <NewBadge v-if="mainTool.isNew" />
+          </RouterLink>
+          <NavMenu label="More tools" :items="moreTools" />
+          <RouterLink
+            v-for="l in pages"
             :key="l.to"
             :to="l.to"
             class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap text-ink-2 hover:bg-subtle hover:text-ink"
             active-class="!bg-accent-soft !text-accent font-medium"
           >
             {{ l.label }}
-            <NewBadge v-if="'isNew' in l && l.isNew" />
+            <NewBadge v-if="l.isNew" />
           </RouterLink>
         </div>
 
