@@ -11,6 +11,30 @@ export interface ReleaseNotes {
 
 export const releaseNotes: ReleaseNotes[] = [
   {
+    title: 'Week of November 29 – December 5, 2026',
+    date: '2026-12-05',
+    layers: [
+      {
+        name: 'Website',
+        items: [
+          'New Panorama tool: click where you stand, drag to turn, and see the skyline from there up to 200 km away, with the names of the summits in sight. Hidden summits can be shown too, the terrain can be coloured with imagery, and the panorama downloads as an image with its labels.',
+        ],
+      },
+      {
+        name: 'Elevation API',
+        items: [
+          'New api/panorama endpoint: the view from a point (Mapterhorn terrain, earth curvature and refraction), with the OpenStreetMap summits in the frame and whether each one is visible. Draft renders follow the user\'s changes in a fraction of a second.',
+        ],
+      },
+      {
+        name: 'DEM.Net library',
+        items: [
+          'PanoramaService renders panoramas from terrain tiles, optionally coloured with imagery, and tests the visibility of summits.',
+        ],
+      },
+    ],
+  },
+  {
     title: 'Week of November 22 – 28, 2026',
     date: '2026-11-28',
     layers: [

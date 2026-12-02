@@ -23,6 +23,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'Textures', fullBleed: true },
   },
   {
+    path: '/panorama',
+    name: 'panorama',
+    component: () => import('./pages/PanoramaPage.vue'),
+    meta: { title: 'Panorama', fullBleed: true },
+  },
+  {
     path: '/elevation',
     name: 'elevation',
     component: () => import('./pages/ElevationPage.vue'),

@@ -308,3 +308,55 @@ export interface GalleryAdminSession {
   session: string
   expiresAt: string
 }
+
+/** Where the panorama is seen from and where it looks (api/panorama). */
+export interface PanoramaView {
+  lat: number
+  lon: number
+  /** Image centre, degrees clockwise from north [0, 360). */
+  azimuth: number
+  /** Horizontal field of view, degrees (10–360). */
+  fov: number
+  /** How far to look, km (5–200). */
+  distanceKm: number
+  /** Eye height above the ground, m (0–500). */
+  height: number
+}
+
+export interface PanoramaOptions {
+  /** Colour the terrain with imagery instead of the shaded relief. */
+  textured: boolean
+  imageryProvider: string
+  textureQuality: 1 | 2 | 3
+}
+
+export interface PanoramaPeak {
+  name: string
+  elevation: number
+  latitude: number
+  longitude: number
+  /** Meters from the viewpoint. */
+  distance: number
+  azimuth: number
+  /** Summit position in the image, pixels. */
+  x: number
+  y: number
+  /** False when nearer terrain hides the summit. */
+  visible: boolean
+}
+
+export interface PanoramaResult {
+  /** Data URL (JPEG). */
+  image: string
+  width: number
+  height: number
+  projection: { azimuthStart: number; degreesPerPixel: number; angleTop: number }
+  observer: { latitude: number; longitude: number; groundElevation: number; eyeElevation: number }
+  /** Per column: skyline elevation angle (degrees) and distance (m), null where there is no terrain. */
+  skylineAngles: (number | null)[]
+  skylineDistances: (number | null)[]
+  peaks: PanoramaPeak[]
+  peaksAvailable: boolean
+  draft: boolean
+  attributions: Attribution[]
+}

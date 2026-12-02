@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  panoramaPath,
+  toPanoramaResult,
   absoluteUrl,
   api,
   ApiError,
@@ -20,7 +22,7 @@ import {
   toTextureResult,
 } from './client'
 import { DEFAULT_VIEWER } from './viewerSettings'
-import type { ModelOptions, TextureOptions } from './types'
+import type { ModelOptions, PanoramaResult, TextureOptions } from './types'
 import { parseBBoxParam } from '@/composables/useAreaPicker'
 
 const opts: ModelOptions = {
@@ -386,5 +388,30 @@ describe('gallery', () => {
     expect(url).toBe(`${API_BASE}/api/gallery`)
     expect(init.method).toBe('POST')
     expect(init.body).toBeInstanceOf(FormData)
+  })
+})
+
+describe('panoramaPath', () => {
+  const view = { lat: 45.93391234, lon: 6.837812, azimuth: 140.04, fov: 90, distanceKm: 100, height: 2 }
+  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const }
+
+  it('sends the view, a width from the field of view, no imagery for the shaded relief', () => {
+    const q = new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1])
+    expect(Object.fromEntries(q)).toEqual({ lat: '45.933912', lon: '6.837812', azimuth: '140.04', fov: '90', distance: '100', height: '2', width: '1620' })
+  })
+
+  it('sends draft and the imagery when textured', () => {
+    const q = new URLSearchParams(panoramaPath({ ...view, fov: 360 }, { ...shaded, textured: true }, true).split('?')[1])
+    expect(q.get('draft')).toBe('true')
+    expect(q.get('imageryProvider')).toBe('MapBox-Satellite')
+    expect(q.get('textureQuality')).toBe('2')
+    expect(q.get('width')).toBe('4000')
+  })
+
+  it('accepts only image data URLs', () => {
+    const r = { image: 'data:image/jpeg;base64,AA==', peaks: [], attributions: [] } as unknown as PanoramaResult
+    expect(toPanoramaResult(r).image).toBe(r.image)
+    expect(() => toPanoramaResult({ ...r, image: 'javascript:alert(1)' })).toThrow()
+    expect(() => toPanoramaResult({ ...r, image: 'https://evil.example/x.jpg' })).toThrow()
   })
 })

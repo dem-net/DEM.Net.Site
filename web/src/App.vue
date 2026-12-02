@@ -20,6 +20,7 @@ const tools: { to: string; label: string; isNew?: boolean }[] = [
   { to: '/terrain', label: 'Map to 3D' },
   { to: '/gpx', label: 'GPX to 3D' },
   { to: '/textures', label: 'Textures', isNew: true },
+  { to: '/panorama', label: 'Panorama', isNew: true },
   { to: '/elevation', label: 'Elevation' },
 ]
 /** Header shows contact channels; the footer also lists Sketchfab. */

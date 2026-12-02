@@ -55,7 +55,7 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
         <RouterLink to="/stats" class="text-accent hover:underline">statistics</RouterLink> page, where anyone can generate the same
         thing again. While a generated 3D model is still kept on the server (it is deleted after a few weeks), it can also be viewed
         there, except models made from a GPX file, which show the track. Nothing that identifies who made the request is stored with
-        them: no IP address and no GPX file name.
+        them: no IP address and no GPX file name. Panoramas are not part of these statistics.
       </p>
     </section>
 
@@ -75,7 +75,7 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
       <h2 class="text-xl font-semibold">Services this site uses</h2>
       <p class="mt-3 text-ink-2">Your browser connects to these services, which therefore see your IP address:</p>
       <ul class="mt-3 list-disc space-y-1 pl-5 text-ink-2">
-        <li>the Elevation API (api.elevationapi.com), for elevations and 3D models;</li>
+        <li>the Elevation API (api.elevationapi.com), for elevations, 3D models and panoramas;</li>
         <li>OpenFreeMap, OpenTopoMap and the AWS terrain tiles, for the map;</li>
         <li>Photon (komoot), for place search, and the place name of the area you choose;</li>
         <li>Google Fonts, for the font;</li>
