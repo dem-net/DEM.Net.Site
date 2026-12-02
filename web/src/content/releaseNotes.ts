@@ -17,7 +17,7 @@ export const releaseNotes: ReleaseNotes[] = [
       {
         name: 'Website',
         items: [
-          'New Panorama tool: click where you stand, drag to turn, and see the skyline from there up to 200 km away, with the names of the summits in sight. Hidden summits can be shown too, the terrain can be coloured with imagery, and the panorama downloads as an image with its labels.',
+          'New Panorama tool: click where you stand, drag to turn, then generate the skyline seen from there up to 200 km away, with the names of the summits in sight. Hidden summits can be shown too, the terrain can be coloured with imagery, and the panorama downloads as an image with its labels.',
         ],
       },
       {

@@ -151,7 +151,7 @@ defineExpose({ scrollToFooter, scrollToTop })
         />
       </div>
     </aside>
-    <section class="relative order-1 min-h-[45dvh] flex-1 md:order-2 md:min-h-0">
+    <section class="relative order-1 min-h-[45dvh] min-w-0 flex-1 md:order-2 md:min-h-0">
       <slot name="map" />
       <!-- While dragging, keep the map from grabbing pointer events -->
       <div v-if="dragging" class="absolute inset-0 z-40 cursor-col-resize" />

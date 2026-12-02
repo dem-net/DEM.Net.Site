@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Map as MlMap, MapMouseEvent } from 'maplibre-gl'
-import { Crosshair, ExternalLink, MousePointerClick, RefreshCw } from '@lucide/vue'
+import { Crosshair, ExternalLink, Mountain, MousePointerClick, RefreshCw } from '@lucide/vue'
 import { safeUrl } from '@/api/client'
 import type { PanoramaOptions, PanoramaView as View } from '@/api/types'
 import AddressSearch from '@/components/map/AddressSearch.vue'
@@ -30,6 +30,7 @@ import {
 import { exportPanorama } from '@/composables/panoramaExport'
 import { DEFAULT_IMAGERY, useCatalog } from '@/composables/useCatalog'
 import { usePanorama } from '@/composables/usePanorama'
+import { claimWheel } from '@/composables/wheelLatch'
 
 const route = useRoute()
 const router = useRouter()
@@ -109,6 +110,15 @@ function onReady(m: MlMap) {
   })
   layer.update(view.value)
   m.on('click', onMapClick)
+  // before MapLibre's own listener (on a child element): the tail of a wheel gesture begun over the panorama
+  // strip must not zoom the map
+  m.getContainer().addEventListener('wheel', onMapWheel, { capture: true, passive: false })
+}
+
+function onMapWheel(e: WheelEvent) {
+  if (claimWheel('map')) return
+  e.preventDefault()
+  e.stopPropagation()
 }
 
 function onMapClick(e: MapMouseEvent) {
@@ -160,6 +170,7 @@ function selectPeak(i: number) {
 
 onBeforeUnmount(() => {
   map.value?.off('click', onMapClick)
+  map.value?.getContainer().removeEventListener('wheel', onMapWheel, { capture: true })
   layer?.destroy()
 })
 
@@ -313,11 +324,13 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
     </template>
 
     <template #footer>
-      <button type="button" class="btn btn-primary w-full py-2.5" :disabled="!view || pano.loading.value" @click="pano.refresh()">
-        <RefreshCw class="size-4" :class="pano.loading.value ? 'animate-spin' : ''" aria-hidden="true" />
-        {{ pano.loading.value ? 'Rendering…' : 'Render again' }}
+      <button type="button" class="btn btn-primary w-full py-2.5" :disabled="!view || pano.loading.value" @click="pano.generate()">
+        <RefreshCw v-if="pano.loading.value" class="size-4 animate-spin" aria-hidden="true" />
+        <Mountain v-else class="size-4" aria-hidden="true" />
+        {{ pano.loading.value ? 'Rendering…' : pano.result.value ? 'Generate again' : 'Generate panorama' }}
       </button>
-      <p v-if="!view" class="mt-2 text-center text-xs text-ink-3">The panorama updates as you change the view.</p>
+      <p v-if="!view" class="mt-2 text-center text-xs text-ink-3">Choose a viewpoint on the map first.</p>
+      <p v-else-if="pano.stale.value && !pano.loading.value" class="mt-2 text-center text-xs text-ink-3">The view changed since the last panorama.</p>
       <p v-if="downloadError" role="alert" class="mt-2 text-xs text-danger">{{ downloadError }}</p>
     </template>
 
@@ -334,6 +347,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
             :result="pano.result.value"
             :loading="pano.loading.value"
             :error="pano.error.value"
+            :stale="pano.stale.value"
             :highlight="highlight"
             @hover="onMapPeak"
             @select="selectPeak"
@@ -341,7 +355,8 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
           />
           <div v-else class="grid h-full place-items-center bg-subtle text-sm text-ink-3" role="status">
             <p v-if="pano.error.value" class="max-w-md px-4 text-center text-danger">{{ pano.error.value }}</p>
-            <p v-else>Rendering the panorama…</p>
+            <p v-else-if="pano.loading.value">Rendering the panorama…</p>
+            <p v-else>Set the view, then generate the panorama.</p>
           </div>
         </div>
       </div>

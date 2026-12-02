@@ -1,41 +1,40 @@
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { api } from '@/api/client'
 import type { PanoramaOptions, PanoramaResult, PanoramaView } from '@/api/types'
 
-/** A quick draft shortly after a change, the full render once the view stops changing. */
-const DRAFT_DELAY_MS = 120
-const FULL_DELAY_MS = 650
-
 /**
- * Renders the panorama as the view changes, in near real time: each change schedules a draft (smaller, coarser,
- * a few hundred ms) and, once nothing changes for a moment, the full render. A newer request aborts the one in
- * flight; the last image stays on screen meanwhile.
+ * Renders the panorama on demand: `generate()` sends the current view, aborting a request still in flight. The
+ * last image stays on screen when the view changes afterwards; `stale` tells it no longer matches.
  */
 export function usePanorama(input: () => { view: PanoramaView; options: PanoramaOptions } | null) {
   const result = shallowRef<PanoramaResult | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  /** The input the shown result was rendered from. */
+  const renderedKey = ref<string | null>(null)
 
   let controller: AbortController | null = null
-  let draftTimer: ReturnType<typeof setTimeout> | undefined
-  let fullTimer: ReturnType<typeof setTimeout> | undefined
   let generation = 0
 
-  async function render(draft: boolean) {
+  const stale = computed(() => result.value !== null && renderedKey.value !== JSON.stringify(input()))
+
+  async function generate() {
     const current = input()
     if (!current) return
+    const key = JSON.stringify(current)
     controller?.abort()
     const c = new AbortController()
     controller = c
     const id = ++generation
     loading.value = true
+    error.value = null
     try {
-      const r = await api.panorama(current.view, current.options, draft, c.signal)
+      const r = await api.panorama(current.view, current.options, false, c.signal)
       if (id !== generation) return
       result.value = r
-      error.value = null
+      renderedKey.value = key
     } catch (e) {
-      // a newer request replaced this one (aborted here, or refused by the server while it waited)
+      // a newer request replaced this one
       if (c.signal.aborted || id !== generation) return
       error.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -43,40 +42,7 @@ export function usePanorama(input: () => { view: PanoramaView; options: Panorama
     }
   }
 
-  function schedule() {
-    clearTimeout(draftTimer)
-    clearTimeout(fullTimer)
-    if (!input()) {
-      controller?.abort()
-      result.value = null
-      loading.value = false
-      return
-    }
-    draftTimer = setTimeout(() => {
-      draftTimer = undefined
-      void render(true)
-    }, DRAFT_DELAY_MS)
-    fullTimer = setTimeout(() => {
-      fullTimer = undefined
-      void render(false)
-    }, FULL_DELAY_MS)
-  }
+  onBeforeUnmount(() => controller?.abort())
 
-  watch(() => JSON.stringify(input()), schedule, { immediate: true })
-
-  /** Full render now (retry button). */
-  function refresh() {
-    clearTimeout(draftTimer)
-    clearTimeout(fullTimer)
-    draftTimer = fullTimer = undefined
-    void render(false)
-  }
-
-  onBeforeUnmount(() => {
-    clearTimeout(draftTimer)
-    clearTimeout(fullTimer)
-    controller?.abort()
-  })
-
-  return { result, loading, error, refresh }
+  return { result, loading, error, stale, generate }
 }

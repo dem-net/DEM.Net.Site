@@ -38,7 +38,7 @@ export function createViewpointLayer(
   on: {
     move: (lat: number, lon: number) => void
     azimuth: (azimuth: number) => void
-    /** Drag of the handle or of the viewpoint, for draft renders. */
+    /** Drag of the handle or of the viewpoint in progress. */
     dragging?: (active: boolean) => void
     peakClick?: (index: number) => void
   },
@@ -48,6 +48,8 @@ export function createViewpointLayer(
   let peakCount = 0
   let highlighted: number | null = null
   let turning = false
+  /** Markers on the map: Marker.addTo() removes a marker first, which would end a drag in progress. */
+  let shown = false
 
   map.addSource(CONE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
   map.addLayer({ id: `${CONE}-fill`, type: 'fill', source: CONE, filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': accent, 'fill-opacity': 0.1 } })
@@ -125,6 +127,7 @@ export function createViewpointLayer(
       source?.setData({ type: 'FeatureCollection', features: [] })
       viewpoint.remove()
       handle.remove()
+      shown = false
       return
     }
     const axis: GeoJSON.Feature<GeoJSON.LineString> = {
@@ -133,9 +136,13 @@ export function createViewpointLayer(
       geometry: { type: 'LineString', coordinates: [[v.lon, v.lat], destination(v.lat, v.lon, v.azimuth, v.distanceKm * 1000)] },
     }
     source?.setData({ type: 'FeatureCollection', features: [viewCone(v), axis] })
-    viewpoint.setLngLat([v.lon, v.lat]).addTo(map)
+    viewpoint.setLngLat([v.lon, v.lat])
     placeHandle()
-    handle.addTo(map)
+    if (!shown) {
+      viewpoint.addTo(map)
+      handle.addTo(map)
+      shown = true
+    }
   }
 
   function setPeaks(peaks: readonly PanoramaPeak[], highlight: number | null = null) {

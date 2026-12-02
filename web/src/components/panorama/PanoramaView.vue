@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Download, Eye, EyeOff, LoaderCircle, Minus, Plus } from '@lucide/vue'
 import type { PanoramaPeak, PanoramaResult } from '@/api/types'
+import { claimWheel } from '@/composables/wheelLatch'
 import { azimuthTicks, compassName, declutter, formatDistance, peakLabel, pointAt } from '@/composables/panorama'
 
 /**
@@ -12,6 +13,8 @@ const props = defineProps<{
   result: PanoramaResult
   loading: boolean
   error: string | null
+  /** The view changed since this image was rendered. */
+  stale?: boolean
   /** Index in result.peaks of the summit highlighted from outside (map). */
   highlight: number | null
 }>()
@@ -19,29 +22,62 @@ const emit = defineEmits<{ hover: [index: number | null]; select: [index: number
 
 const showHidden = ref(false)
 const zoom = ref(1)
-const ZOOM_MIN = 0.5
 const ZOOM_MAX = 4
 
 const scroller = ref<HTMLDivElement>()
-const stripHeight = ref(220)
+const content = ref<HTMLDivElement>()
+const strip = ref({ width: 800, height: 220 })
 let resizeObserver: ResizeObserver | null = null
+let measured = false
 onMounted(() => {
-  resizeObserver = new ResizeObserver(() => (stripHeight.value = scroller.value?.clientHeight ?? 220))
+  resizeObserver = new ResizeObserver(() => {
+    const el = scroller.value
+    if (!el) return
+    if (el.offsetWidth === strip.value.width && el.offsetHeight === strip.value.height) return
+    strip.value = { width: el.offsetWidth, height: el.offsetHeight }
+    // offset sizes include the scrollbars: zooming makes them appear, which must not change the scale again
+    // the first real size: open on the skyline
+    if (!measured) {
+      measured = true
+      centre()
+    }
+  })
   if (scroller.value) resizeObserver.observe(scroller.value)
   centre()
 })
 onBeforeUnmount(() => resizeObserver?.disconnect())
 
-/** Display pixels per image pixel: the image fits the strip's height, times the user's zoom. */
+/**
+ * Display pixels per image pixel. At zoom 1 the image fills the strip (its width or its height, whichever is
+ * larger), so there is always something to pan; zooming out down to `zoomMin` shows the whole image.
+ */
 const SCALE_BAR = 22
-const scale = computed(() => Math.max(0.1, ((stripHeight.value - SCALE_BAR) / props.result.height) * zoom.value))
+const fit = computed(() => {
+  const h = Math.max(1, strip.value.height - SCALE_BAR) / props.result.height
+  const w = Math.max(1, strip.value.width) / props.result.width
+  return { fill: Math.max(h, w), whole: Math.min(h, w) }
+})
+const zoomMin = computed(() => Math.min(1, fit.value.whole / fit.value.fill))
+const scale = computed(() => Math.max(0.05, fit.value.fill * zoom.value))
 const displayWidth = computed(() => props.result.width * scale.value)
 const displayHeight = computed(() => props.result.height * scale.value)
 
+/** Image row of the mean skyline, where the summits are. */
+const skylineY = computed(() => {
+  const angles = props.result.skylineAngles.filter((a): a is number => a != null)
+  if (!angles.length) return props.result.height / 2
+  const mean = angles.reduce((a, b) => a + b, 0) / angles.length
+  const { angleTop, degreesPerPixel } = props.result.projection
+  return Math.min(props.result.height, Math.max(0, (angleTop - mean) / degreesPerPixel))
+})
+
+/** Horizontally centred, the skyline a little below the middle (room for the summit names above it). */
 function centre() {
   void nextTick(() => {
     const el = scroller.value
-    if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+    if (!el) return
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+    el.scrollTop = skylineY.value * scale.value - (el.clientHeight - SCALE_BAR) * 0.6
   })
 }
 
@@ -82,40 +118,63 @@ function hoverPeak(p: PanoramaPeak | null) {
   emit('hover', p ? indexOf(p) : null)
 }
 
-// Drag to pan
-let drag: { x: number; scroll: number; moved: boolean } | null = null
+// Drag to pan, in both directions
+let drag: { id: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0 || !scroller.value) return
-  drag = { x: e.clientX, scroll: scroller.value.scrollLeft, moved: false }
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: scroller.value.scrollLeft, top: scroller.value.scrollTop, moved: false }
 }
 function onPointerMove(e: PointerEvent) {
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  pointer.value = { x: e.clientX - rect.left, y: e.clientY - rect.top }
-  if (!drag || !scroller.value) return
+  const rect = content.value?.getBoundingClientRect()
+  if (rect) {
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    pointer.value = x >= 0 && y >= 0 && x <= displayWidth.value && y <= displayHeight.value ? { x, y } : null
+  }
+  const el = scroller.value
+  if (!drag || !el || e.pointerId !== drag.id) return
   const dx = e.clientX - drag.x
-  if (Math.abs(dx) > 3) drag.moved = true
-  scroller.value.scrollLeft = drag.scroll - dx
+  const dy = e.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) > 3) {
+    drag.moved = true
+    // captured only once it is a drag, so a click on a summit name still reaches it
+    el.setPointerCapture(e.pointerId)
+  }
+  if (!drag.moved) return
+  el.scrollLeft = drag.left - dx
+  el.scrollTop = drag.top - dy
 }
 function onPointerUp() {
-  drag = null
+  // after the click event that follows, so a drag ending on a summit name doesn't select it
+  setTimeout(() => (drag = null))
 }
 
-function setZoom(next: number, anchorX?: number) {
+function setZoom(next: number, anchorX?: number, anchorY?: number) {
   const el = scroller.value
-  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next))
+  const z = Math.min(ZOOM_MAX, Math.max(zoomMin.value, next))
   if (!el || z === zoom.value) return
   const ax = anchorX ?? el.clientWidth / 2
+  const ay = anchorY ?? (el.clientHeight - SCALE_BAR) / 2
   const imageX = (el.scrollLeft + ax) / scale.value
+  const imageY = (el.scrollTop + ay) / scale.value
   zoom.value = z
-  void nextTick(() => (el.scrollLeft = imageX * scale.value - ax))
+  void nextTick(() => {
+    el.scrollLeft = imageX * scale.value - ax
+    el.scrollTop = imageY * scale.value - ay
+  })
 }
 
 function onWheel(e: WheelEvent) {
+  // the rest of a wheel gesture begun over the map (momentum included) is the map's
+  if (!claimWheel('panorama')) {
+    e.preventDefault()
+    return
+  }
   // vertical wheel zooms; horizontal wheel/trackpad scrolls natively
   if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
   e.preventDefault()
   const rect = scroller.value!.getBoundingClientRect()
-  setZoom(zoom.value * Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left)
+  setZoom(zoom.value * Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top)
 }
 
 function select(p: PanoramaPeak) {
@@ -131,21 +190,17 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
   <div class="relative flex h-full flex-col bg-surface">
     <div
       ref="scroller"
-      class="relative min-h-0 flex-1 cursor-grab touch-pan-x overflow-x-auto overflow-y-hidden overscroll-x-contain select-none active:cursor-grabbing"
+      class="relative min-h-0 flex-1 cursor-grab overflow-auto overscroll-contain select-none active:cursor-grabbing"
       tabindex="0"
       aria-label="Panorama: drag or use the arrow keys to look around"
       @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
-      @pointerleave="onPointerUp"
+      @pointerleave="pointer = null"
       @wheel="onWheel"
     >
-      <div
-        class="relative"
-        :style="{ width: `${displayWidth}px`, height: `${displayHeight + SCALE_BAR}px` }"
-        @pointermove="onPointerMove"
-        @pointerleave="pointer = null"
-      >
+      <div ref="content" class="relative mx-auto" :style="{ width: `${displayWidth}px` }">
         <img
           :src="result.image"
           :width="displayWidth"
@@ -194,7 +249,7 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
         </svg>
 
         <!-- Azimuth scale -->
-        <div class="absolute left-0 border-t border-line bg-subtle" :style="{ top: `${displayHeight}px`, width: `${displayWidth}px`, height: `${SCALE_BAR}px` }">
+        <div class="sticky bottom-0 border-t border-line bg-subtle" :style="{ width: `${displayWidth}px`, height: `${SCALE_BAR}px` }">
           <span
             v-for="t in ticks"
             :key="t.x"
@@ -227,6 +282,7 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
       <span v-if="loading" class="card flex items-center gap-1.5 px-2 py-1 text-xs text-ink-2" role="status">
         <LoaderCircle class="size-3.5 animate-spin text-accent" aria-hidden="true" /> Rendering…
       </span>
+      <span v-else-if="stale" class="card px-2 py-1 text-xs text-ink-3" title="The view changed: generate again to update">Not up to date</span>
       <span v-else-if="result.draft" class="card px-2 py-1 text-xs text-ink-3">Draft</span>
       <button
         v-if="hiddenCount"
@@ -240,7 +296,7 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
         {{ showHidden ? 'Visible only' : `Hidden (${hiddenCount})` }}
       </button>
       <div class="flex">
-        <button type="button" class="btn btn-secondary rounded-r-none px-2 py-1" aria-label="Zoom out" :disabled="zoom <= ZOOM_MIN" @click="setZoom(zoom / 1.4)">
+        <button type="button" class="btn btn-secondary rounded-r-none px-2 py-1" aria-label="Zoom out" :disabled="zoom <= zoomMin" @click="setZoom(zoom / 1.4)">
           <Minus class="size-3.5" />
         </button>
         <button type="button" class="btn btn-secondary -ml-px rounded-l-none px-2 py-1" aria-label="Zoom in" :disabled="zoom >= ZOOM_MAX" @click="setZoom(zoom * 1.4)">
