@@ -41,7 +41,7 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
     <section id="storage">
       <h2 class="text-xl font-semibold">Stored in your browser</h2>
       <p class="mt-3 text-ink-2">
-        Nothing that identifies you. The map style you choose and the width of the side panel are kept in your browser's local
+        Nothing that identifies you. The map style you choose, the width of the side panel and the height of the panorama are kept in your browser's local
         storage so they stay as you left them. While you publish a model on Sketchfab, a one-time sign-in check is kept for that tab
         and deleted when you come back.
       </p>

@@ -345,6 +345,25 @@ export interface PanoramaPeak {
   visible: boolean
 }
 
+/** A city or town in the panorama frame (OpenStreetMap place=city|town). */
+export interface PanoramaPlace {
+  name: string
+  kind: 'city' | 'town'
+  population: number | null
+  /** Ground elevation at the place, m. */
+  elevation: number
+  latitude: number
+  longitude: number
+  /** Meters from the viewpoint. */
+  distance: number
+  azimuth: number
+  /** Position in the image, pixels. */
+  x: number
+  y: number
+  /** False when nearer terrain hides the place. */
+  visible: boolean
+}
+
 export interface PanoramaResult {
   /** Data URL (JPEG). */
   image: string
@@ -356,6 +375,8 @@ export interface PanoramaResult {
   skylineAngles: (number | null)[]
   skylineDistances: (number | null)[]
   peaks: PanoramaPeak[]
+  /** Cities and towns, largest first (empty from an API without them). */
+  places: PanoramaPlace[]
   peaksAvailable: boolean
   draft: boolean
   attributions: Attribution[]

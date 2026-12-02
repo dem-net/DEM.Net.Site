@@ -5,12 +5,14 @@ import {
   bearing,
   compassName,
   declutter,
+  declutterPlaces,
   destination,
   formatDistance,
   normalizeAzimuth,
   panoramaFromQuery,
   panoramaToQuery,
   peakLabel,
+  placeDescription,
   pointAt,
   viewCone,
 } from './panorama'
@@ -36,6 +38,7 @@ const result = (over: Partial<PanoramaResult> = {}): PanoramaResult => ({
   skylineAngles: Array(1600).fill(5),
   skylineDistances: Array(1600).fill(12_000),
   peaks: [],
+  places: [],
   peaksAvailable: true,
   draft: false,
   attributions: [],
@@ -87,6 +90,18 @@ describe('labels', () => {
     expect(kept.map((p) => p.name)).toEqual(['High', 'Far'])
     // zoomed in, both fit
     expect(declutter([peak('Low', 100, 3000), peak('High', 105, 4000)], 4, 14)).toHaveLength(2)
+  })
+
+  it('fits place names around the summit names, the largest places first', () => {
+    const place = (name: string, x: number, population: number | null) => ({ name, x, population })
+    const places = [place('Small', 200, 5000), place('Big', 205, 150_000), place('Under a summit', 102, 90_000), place('Unknown', 400, null)]
+    expect(declutterPlaces(places, [100], 1, 14).map((p) => p.name)).toEqual(['Big', 'Unknown'])
+    expect(declutterPlaces(places, [100], 8, 14).map((p) => p.name)).toEqual(['Under a summit', 'Small', 'Big', 'Unknown'])
+  })
+
+  it('describes places', () => {
+    expect(placeDescription({ kind: 'city', population: 157477 })).toBe('City · 157,477 inhabitants')
+    expect(placeDescription({ kind: 'town', population: null })).toBe('Town')
   })
 })
 

@@ -97,6 +97,28 @@ export function declutter(peaks: readonly PanoramaPeak[], scale: number, gap = 1
   return kept.sort((a, b) => a.x - b.x)
 }
 
+/**
+ * Place labels in the room the summit labels leave: the largest places first, each needing `gap` screen pixels
+ * from the summits already labelled (`taken`, image pixels) and from the places kept. Left-to-right order.
+ */
+export function declutterPlaces<T extends { x: number; population: number | null }>(places: readonly T[], taken: readonly number[], scale: number, gap = 14): T[] {
+  const xs = taken.map((x) => x * scale)
+  const kept: T[] = []
+  for (const p of [...places].sort((a, b) => (b.population ?? 0) - (a.population ?? 0))) {
+    const x = p.x * scale
+    if (xs.some((k) => Math.abs(k - x) < gap)) continue
+    xs.push(x)
+    kept.push(p)
+  }
+  return kept.sort((a, b) => a.x - b.x)
+}
+
+/** "City · 157 477 inhabitants" / "Town" for a tooltip. */
+export function placeDescription(p: { kind: 'city' | 'town'; population: number | null }): string {
+  const kind = p.kind === 'city' ? 'City' : 'Town'
+  return p.population ? `${kind} · ${p.population.toLocaleString('en-US')} inhabitants` : kind
+}
+
 export interface AzimuthTick {
   /** Image pixels. */
   x: number

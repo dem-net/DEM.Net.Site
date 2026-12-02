@@ -1,9 +1,10 @@
 import type { PanoramaResult } from '@/api/types'
-import { azimuthTicks, compassName, declutter, normalizeAzimuth, peakLabel } from './panorama'
+import { azimuthTicks, compassName, declutter, declutterPlaces, normalizeAzimuth, peakLabel } from './panorama'
 
 const SCALE_BAR = 26
 const CREDITS = 22
 const LABEL_ANGLE = (-50 * Math.PI) / 180
+const LABEL_FONT = '12px system-ui, -apple-system, "Segoe UI", sans-serif'
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -15,51 +16,70 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * The panorama as a JPEG file: the image at full size, the labels of the visible summits, the azimuth scale
- * and the credits. The image is a data URL, so the canvas is never tainted.
+ * The panorama as a JPEG file: the image at full size, the labels of the visible summits (and of the cities and
+ * towns, unless `places` is false), with room above the image when they need it, the azimuth scale and the credits. The image is a data URL, so the canvas is never tainted.
  */
-export async function exportPanorama(r: PanoramaResult, fileName: string): Promise<void> {
+export async function exportPanorama(r: PanoramaResult, fileName: string, options: { places?: boolean } = {}): Promise<void> {
   const img = await loadImage(r.image)
   const canvas = document.createElement('canvas')
-  canvas.width = r.width
-  canvas.height = r.height + SCALE_BAR + CREDITS
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas is not available.')
 
+  // Labels: the visible summits, then the visible cities and towns in the room they leave
+  const peaks = declutter(r.peaks.filter((p) => p.visible), 1, 16)
+  const places = options.places === false ? [] : declutterPlaces(r.places.filter((p) => p.visible), peaks.map((p) => p.x), 1, 16)
+  const labels = [
+    ...peaks.map((p) => ({ x: p.x, y: p.y, text: `${peakLabel(p.name)} ${Math.round(p.elevation)}`, place: false })),
+    ...places.map((p) => ({ x: p.x, y: p.y, text: peakLabel(p.name), place: true })),
+  ]
+  const baseline = labels.length ? Math.max(14, Math.min(...labels.map((l) => l.y)) - 26) : 0
+  // room above the image when the rotated names would go past its top
+  ctx.font = LABEL_FONT
+  const room = labels.length ? Math.ceil(Math.max(...labels.map((l) => ctx.measureText(l.text).width)) * Math.sin(-LABEL_ANGLE)) + 10 : 0
+  const headroom = Math.max(0, room - baseline)
+
+  canvas.width = r.width
+  canvas.height = headroom + r.height + SCALE_BAR + CREDITS
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.drawImage(img, 0, 0)
+  ctx.drawImage(img, 0, headroom)
+  if (headroom) {
+    // the room takes the colour of the sky at the top of the image
+    const [red, green, blue] = ctx.getImageData(Math.floor(r.width / 2), headroom, 1, 1).data
+    ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`
+    ctx.fillRect(0, 0, canvas.width, headroom)
+  }
 
-  // Summits: leader lines up to a common baseline, names at an angle
-  const peaks = declutter(r.peaks.filter((p) => p.visible), 1, 16)
-  if (peaks.length) {
-    const baseline = Math.max(14, Math.min(...peaks.map((p) => p.y)) - 26)
+  // Leader lines up to a common baseline, names at an angle
+  const line = headroom + baseline
+  for (const l of labels) {
     ctx.lineWidth = 1
-    ctx.strokeStyle = 'rgba(28, 29, 31, 0.75)'
-    ctx.font = '12px system-ui, -apple-system, "Segoe UI", sans-serif'
-    for (const p of peaks) {
-      ctx.beginPath()
-      ctx.moveTo(p.x + 0.5, p.y - 3)
-      ctx.lineTo(p.x + 0.5, baseline)
-      ctx.stroke()
-
-      ctx.save()
-      ctx.translate(p.x + 2, baseline - 2)
-      ctx.rotate(LABEL_ANGLE)
-      const text = `${peakLabel(p.name)} ${Math.round(p.elevation)}`
-      ctx.lineWidth = 3
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'
-      ctx.strokeText(text, 0, 0)
-      ctx.fillStyle = '#1c1d1f'
-      ctx.fillText(text, 0, 0)
-      ctx.restore()
-      ctx.lineWidth = 1
-      ctx.strokeStyle = 'rgba(28, 29, 31, 0.75)'
+    ctx.strokeStyle = l.place ? 'rgba(30, 58, 138, 0.75)' : 'rgba(28, 29, 31, 0.75)'
+    ctx.setLineDash(l.place ? [4, 2] : [])
+    ctx.beginPath()
+    ctx.moveTo(l.x + 0.5, headroom + l.y - 3)
+    ctx.lineTo(l.x + 0.5, line)
+    ctx.stroke()
+    ctx.setLineDash([])
+    if (l.place) {
+      ctx.fillStyle = '#1e3a8a'
+      ctx.fillRect(l.x - 2.5, headroom + l.y - 2.5, 5, 5)
     }
+
+    ctx.save()
+    ctx.translate(l.x + 2, line - 2)
+    ctx.rotate(LABEL_ANGLE)
+    ctx.font = l.place ? `italic ${LABEL_FONT}` : LABEL_FONT
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'
+    ctx.strokeText(l.text, 0, 0)
+    ctx.fillStyle = l.place ? '#1e3a8a' : '#1c1d1f'
+    ctx.fillText(l.text, 0, 0)
+    ctx.restore()
   }
 
   // Azimuth scale
-  const top = r.height
+  const top = headroom + r.height
   ctx.fillStyle = '#f6f5f2'
   ctx.fillRect(0, top, canvas.width, SCALE_BAR)
   ctx.fillStyle = '#45474c'

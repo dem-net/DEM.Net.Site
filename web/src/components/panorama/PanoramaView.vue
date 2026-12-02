@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Download, Eye, EyeOff, LoaderCircle, Minus, Plus } from '@lucide/vue'
-import type { PanoramaPeak, PanoramaResult } from '@/api/types'
+import { Building2, Download, Eye, EyeOff, LoaderCircle, Minus, Plus } from '@lucide/vue'
+import type { PanoramaPeak, PanoramaPlace, PanoramaResult } from '@/api/types'
 import { claimWheel } from '@/composables/wheelLatch'
-import { azimuthTicks, compassName, declutter, formatDistance, peakLabel, pointAt } from '@/composables/panorama'
+import { azimuthTicks, compassName, declutter, declutterPlaces, formatDistance, peakLabel, placeDescription, pointAt } from '@/composables/panorama'
 
 /**
  * The panorama strip, docked under the map: drag to pan, wheel or buttons to zoom. Summit names sit on leader
- * lines (SVG, so they stay sharp and can be hovered); hidden summits are shown dimmed on demand.
+ * lines (SVG, so they stay sharp and can be hovered); city and town names fill the room the summit names leave.
+ * Hidden summits and places are shown dimmed on demand.
  */
 const props = defineProps<{
   result: PanoramaResult
@@ -18,9 +19,10 @@ const props = defineProps<{
   /** Index in result.peaks of the summit highlighted from outside (map). */
   highlight: number | null
 }>()
-const emit = defineEmits<{ hover: [index: number | null]; select: [index: number]; download: [] }>()
+const emit = defineEmits<{ hover: [index: number | null]; select: [index: number]; download: [places: boolean] }>()
 
 const showHidden = ref(false)
+const showPlaces = ref(true)
 const zoom = ref(1)
 const ZOOM_MAX = 4
 
@@ -71,13 +73,15 @@ const skylineY = computed(() => {
   return Math.min(props.result.height, Math.max(0, (angleTop - mean) / degreesPerPixel))
 })
 
-/** Horizontally centred, the skyline a little below the middle (room for the summit names above it). */
+/** Horizontally centred, the skyline a little below the middle, but never below the top of the summit names. */
 function centre() {
   void nextTick(() => {
     const el = scroller.value
     if (!el) return
     el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
-    el.scrollTop = skylineY.value * scale.value - (el.clientHeight - SCALE_BAR) * 0.6
+    const skyline = headroom.value + skylineY.value * scale.value - (el.clientHeight - SCALE_BAR) * 0.6
+    const namesTop = headroom.value + baseline.value - labelRoom.value
+    el.scrollTop = Math.max(0, Math.min(skyline, namesTop))
   })
 }
 
@@ -91,12 +95,50 @@ const labelled = computed(() => {
   const candidates = props.result.peaks.filter((p) => p.visible || showHidden.value)
   return declutter(candidates, scale.value, 15)
 })
+const placeLabels = computed<PanoramaPlace[]>(() => {
+  if (!showPlaces.value) return []
+  const candidates = props.result.places.filter((p) => p.visible || showHidden.value)
+  return declutterPlaces(candidates, labelled.value.map((p) => p.x), scale.value, 15)
+})
 const baseline = computed(() => {
-  const ys = labelled.value.map((p) => p.y * scale.value)
+  const ys = [...labelled.value, ...placeLabels.value].map((p) => p.y * scale.value)
   return ys.length ? Math.max(12, Math.min(...ys) - 24) : 0
 })
+/**
+ * Height the rotated summit names need above their baseline (11 px text at 50°, at most about 7 px per character), and
+ * the empty room added above the image when the names would otherwise go past its top.
+ */
+const LABEL_ANGLE = (50 * Math.PI) / 180
+const labelRoom = computed(() => {
+  if (!labelled.value.length && !placeLabels.value.length) return 0
+  const chars = Math.max(
+    ...labelled.value.map((p) => peakLabel(p.name, 22).length + String(Math.round(p.elevation)).length + 1),
+    ...placeLabels.value.map((p) => peakLabel(p.name, 22).length),
+  )
+  return Math.ceil(chars * 7 * Math.sin(LABEL_ANGLE)) + 8
+})
+const headroom = computed(() => Math.max(0, labelRoom.value - baseline.value))
+/** The room above the image takes the colour of its top row (the sky), read once the image has loaded. */
+const skyColor = ref<string | null>(null)
+function readSkyColor(e: Event) {
+  const img = e.target as HTMLImageElement
+  try {
+    const c = document.createElement('canvas')
+    c.width = 1
+    c.height = 1
+    const g = c.getContext('2d')
+    if (!g) return
+    g.drawImage(img, 0, 0, img.naturalWidth, 2, 0, 0, 1, 1)
+    const [r, gr, b] = g.getImageData(0, 0, 1, 1).data
+    skyColor.value = `rgb(${r} ${gr} ${b})`
+  } catch {
+    skyColor.value = null
+  }
+}
 const ticks = computed(() => azimuthTicks(props.result, scale.value))
-const hiddenCount = computed(() => props.result.peaks.filter((p) => !p.visible).length)
+const hiddenCount = computed(
+  () => props.result.peaks.filter((p) => !p.visible).length + (showPlaces.value ? props.result.places.filter((p) => !p.visible).length : 0),
+)
 
 const indexOf = (p: PanoramaPeak) => props.result.peaks.indexOf(p)
 
@@ -113,6 +155,9 @@ const readout = computed(() => {
   }
 })
 
+/** Places only show their details here: the map has its own town names. */
+const hoveredPlace = ref<PanoramaPlace | null>(null)
+
 function hoverPeak(p: PanoramaPeak | null) {
   hovered.value = p
   emit('hover', p ? indexOf(p) : null)
@@ -128,7 +173,7 @@ function onPointerMove(e: PointerEvent) {
   const rect = content.value?.getBoundingClientRect()
   if (rect) {
     const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
+    const y = e.clientY - rect.top - headroom.value
     pointer.value = x >= 0 && y >= 0 && x <= displayWidth.value && y <= displayHeight.value ? { x, y } : null
   }
   const el = scroller.value
@@ -200,18 +245,19 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
       @pointerleave="pointer = null"
       @wheel="onWheel"
     >
-      <div ref="content" class="relative mx-auto" :style="{ width: `${displayWidth}px` }">
+      <div ref="content" class="relative mx-auto" :style="{ width: `${displayWidth}px`, paddingTop: `${headroom}px`, backgroundColor: headroom ? skyColor ?? undefined : undefined }">
         <img
           :src="result.image"
           :width="displayWidth"
           :height="displayHeight"
           alt="Panorama"
           draggable="false"
+          @load="readSkyColor"
           class="block max-w-none"
           :style="{ width: `${displayWidth}px`, height: `${displayHeight}px` }"
         />
 
-        <svg class="pointer-events-none absolute top-0 left-0 overflow-visible" :width="displayWidth" :height="displayHeight" aria-label="Summits">
+        <svg class="pointer-events-none absolute left-0 overflow-visible" :style="{ top: `${headroom}px` }" :width="displayWidth" :height="displayHeight" aria-label="Summits">
           <g
             v-for="p in labelled"
             :key="p.name + p.x"
@@ -246,6 +292,37 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
               <tspan class="panorama-label-ele">{{ Math.round(p.elevation) }}</tspan>
             </text>
           </g>
+          <g
+            v-for="p in placeLabels"
+            :key="'place' + p.name + p.x"
+            class="pointer-events-auto cursor-default outline-none"
+            :class="p.visible ? '' : 'opacity-45'"
+            role="img"
+            tabindex="0"
+            :aria-label="`${p.name}, ${placeDescription(p)}, ${formatDistance(p.distance)}${p.visible ? '' : ', hidden'}`"
+            @pointerenter="hoveredPlace = p"
+            @pointerleave="hoveredPlace = null"
+            @focus="hoveredPlace = p"
+            @blur="hoveredPlace = null"
+          >
+            <line
+              :x1="p.x * scale"
+              :x2="p.x * scale"
+              :y1="p.y * scale - 3"
+              :y2="baseline"
+              :stroke="hoveredPlace === p ? '#d97706' : 'rgb(30 58 138 / 0.7)'"
+              stroke-dasharray="4 2"
+              stroke-width="1"
+            />
+            <rect :x="p.x * scale - 2.5" :y="p.y * scale - 2.5" width="5" height="5" :fill="hoveredPlace === p ? '#d97706' : '#1e3a8a'" stroke="#fff" stroke-width="0.8" />
+            <text
+              :transform="`translate(${p.x * scale + 2}, ${baseline - 3}) rotate(-50)`"
+              class="panorama-label panorama-label-place"
+              :class="[hoveredPlace === p ? 'font-semibold' : '', p.kind === 'city' ? 'panorama-label-city' : '']"
+            >
+              {{ peakLabel(p.name, 22) }}
+            </text>
+          </g>
         </svg>
 
         <!-- Azimuth scale -->
@@ -264,9 +341,23 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
       </div>
     </div>
 
+    <!-- Place details -->
+    <div
+      v-if="hoveredPlace"
+      class="card pointer-events-none absolute top-2 left-2 z-10 max-w-64 px-3 py-2 text-xs shadow-md"
+      role="status"
+    >
+      <p class="font-semibold text-ink">{{ hoveredPlace.name }}</p>
+      <p class="text-ink-2">{{ placeDescription(hoveredPlace) }}</p>
+      <p class="text-ink-2">
+        {{ Math.round(hoveredPlace.elevation) }} m · {{ formatDistance(hoveredPlace.distance) }} · {{ Math.round(hoveredPlace.azimuth) }}° {{ compassName(hoveredPlace.azimuth) }}
+      </p>
+      <p v-if="!hoveredPlace.visible" class="text-warn">Hidden by nearer terrain</p>
+    </div>
+
     <!-- Summit details -->
     <div
-      v-if="tooltipPeak"
+      v-else-if="tooltipPeak"
       class="card pointer-events-none absolute top-2 left-2 z-10 max-w-64 px-3 py-2 text-xs shadow-md"
       role="status"
     >
@@ -289,11 +380,22 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
         type="button"
         class="btn btn-secondary px-2 py-1 text-xs"
         :aria-pressed="showHidden"
-        :title="showHidden ? 'Hide the summits hidden by nearer terrain' : 'Also show the summits hidden by nearer terrain'"
+        :title="showHidden ? 'Hide the names hidden by nearer terrain' : 'Also show the summits and towns hidden by nearer terrain'"
         @click="showHidden = !showHidden"
       >
         <component :is="showHidden ? EyeOff : Eye" class="size-3.5" aria-hidden="true" />
         {{ showHidden ? 'Visible only' : `Hidden (${hiddenCount})` }}
+      </button>
+      <button
+        v-if="result.places.length"
+        type="button"
+        class="btn btn-secondary px-2 py-1 text-xs"
+        :class="showPlaces ? '!border-accent !text-accent' : ''"
+        :aria-pressed="showPlaces"
+        :title="showPlaces ? 'Hide the names of cities and towns' : 'Show the names of cities and towns'"
+        @click="showPlaces = !showPlaces"
+      >
+        <Building2 class="size-3.5" aria-hidden="true" /> Towns
       </button>
       <div class="flex">
         <button type="button" class="btn btn-secondary rounded-r-none px-2 py-1" aria-label="Zoom out" :disabled="zoom <= zoomMin" @click="setZoom(zoom / 1.4)">
@@ -303,7 +405,7 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
           <Plus class="size-3.5" />
         </button>
       </div>
-      <button type="button" class="btn btn-primary px-2.5 py-1 text-xs" :disabled="loading || result.draft" @click="emit('download')">
+      <button type="button" class="btn btn-primary px-2.5 py-1 text-xs" :disabled="loading || result.draft" @click="emit('download', showPlaces && result.places.length > 0)">
         <Download class="size-3.5" aria-hidden="true" /> Image
       </button>
     </div>
@@ -323,6 +425,13 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
   stroke: rgb(255 255 255 / 0.9);
   stroke-width: 3px;
   stroke-linejoin: round;
+}
+.panorama-label-place {
+  fill: #1e3a8a;
+  font-style: italic;
+}
+.panorama-label-city {
+  font-size: 12px;
 }
 .panorama-label-ele {
   fill: #45474c;

@@ -414,4 +414,12 @@ describe('panoramaPath', () => {
     expect(() => toPanoramaResult({ ...r, image: 'javascript:alert(1)' })).toThrow()
     expect(() => toPanoramaResult({ ...r, image: 'https://evil.example/x.jpg' })).toThrow()
   })
+
+  it('reads places, empty from an API without them, only cities and towns', () => {
+    const r = { image: 'data:image/jpeg;base64,AA==', peaks: [], attributions: [] } as unknown as PanoramaResult
+    expect(toPanoramaResult(r).places).toEqual([])
+    const places = [{ name: 'Annecy', kind: 'city' }, { name: 'Passy', kind: 'town' }, { name: 'Hameau', kind: 'village' }]
+    const read = toPanoramaResult({ ...r, places } as unknown as PanoramaResult)
+    expect(read.places.map((p) => p.name)).toEqual(['Annecy', 'Passy'])
+  })
 })

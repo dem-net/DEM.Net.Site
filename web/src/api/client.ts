@@ -350,7 +350,7 @@ export function panoramaPath(v: PanoramaView, o: PanoramaOptions, draft: boolean
 /** Only an image data URL is accepted from the API (bound to `<img src>`). */
 export function toPanoramaResult(r: PanoramaResult): PanoramaResult {
   if (!/^data:image\/(jpeg|png|webp);base64,/.test(r.image)) throw new ApiError(500, 'Unexpected panorama image.')
-  return { ...r, peaks: r.peaks ?? [], attributions: r.attributions ?? [] }
+  return { ...r, peaks: r.peaks ?? [], places: (r.places ?? []).filter((p) => p.kind === 'city' || p.kind === 'town'), attributions: r.attributions ?? [] }
 }
 
 export const api = {

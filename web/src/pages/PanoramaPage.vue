@@ -94,6 +94,73 @@ function shareUrl(): string {
   return `${location.origin}/panorama?${new URLSearchParams(q)}`
 }
 
+// Height of the panorama strip under the map, as a share of the map column: dragged on its top edge, remembered.
+const STRIP_KEY = 'dem.panoramaHeight'
+const STRIP_DEFAULT = 0.5
+const STRIP_RANGE = [0.2, 0.85] as const
+const clampStrip = (f: number) => Math.min(STRIP_RANGE[1], Math.max(STRIP_RANGE[0], Math.round(f * 1000) / 1000))
+function readStrip(): number {
+  try {
+    const v = Number(localStorage.getItem(STRIP_KEY))
+    return v > 0 ? clampStrip(v) : STRIP_DEFAULT
+  } catch {
+    return STRIP_DEFAULT
+  }
+}
+function saveStrip() {
+  try {
+    localStorage.setItem(STRIP_KEY, String(stripShare.value))
+  } catch {
+    /* storage unavailable */
+  }
+}
+const stripShare = ref(readStrip())
+const mapColumn = ref<HTMLElement>()
+const resizingStrip = ref(false)
+/** The cover that keeps the map from grabbing the pointer appears only once it moves: a double-click must reach the handle. */
+const stripMoved = ref(false)
+
+function onStripPointerMove(e: PointerEvent) {
+  stripMoved.value = true
+  const r = mapColumn.value?.getBoundingClientRect()
+  if (r && r.height > 0) stripShare.value = clampStrip((r.bottom - e.clientY) / r.height)
+}
+function stopStripResize() {
+  resizingStrip.value = false
+  stripMoved.value = false
+  document.body.style.removeProperty('cursor')
+  document.body.style.removeProperty('user-select')
+  window.removeEventListener('pointermove', onStripPointerMove)
+  window.removeEventListener('pointerup', stopStripResize)
+  saveStrip()
+}
+function startStripResize(e: PointerEvent) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  resizingStrip.value = true
+  document.body.style.cursor = 'row-resize'
+  document.body.style.userSelect = 'none'
+  window.addEventListener('pointermove', onStripPointerMove)
+  window.addEventListener('pointerup', stopStripResize)
+}
+function onStripKey(e: KeyboardEvent) {
+  const step = e.shiftKey ? 0.1 : 0.02
+  if (e.key === 'ArrowUp') stripShare.value = clampStrip(stripShare.value + step)
+  else if (e.key === 'ArrowDown') stripShare.value = clampStrip(stripShare.value - step)
+  else if (e.key === 'Home') stripShare.value = STRIP_RANGE[0]
+  else if (e.key === 'End') stripShare.value = STRIP_RANGE[1]
+  else return
+  e.preventDefault()
+  saveStrip()
+}
+function resetStrip() {
+  stripShare.value = STRIP_DEFAULT
+  saveStrip()
+}
+onBeforeUnmount(() => {
+  if (resizingStrip.value) stopStripResize()
+})
+
 // Map
 const map = shallowRef<MlMap | null>(null)
 let layer: ViewpointLayer | null = null
@@ -175,12 +242,12 @@ onBeforeUnmount(() => {
 })
 
 const downloadError = ref<string | null>(null)
-async function download() {
+async function download(places: boolean) {
   const r = pano.result.value
   if (!r) return
   downloadError.value = null
   try {
-    await exportPanorama(r, `panorama-${Math.round(direction.azimuth)}deg-${compassName(direction.azimuth)}.jpg`)
+    await exportPanorama(r, `panorama-${Math.round(direction.azimuth)}deg-${compassName(direction.azimuth)}.jpg`, { places })
   } catch (e) {
     downloadError.value = e instanceof Error ? e.message : String(e)
   }
@@ -335,13 +402,34 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
     </template>
 
     <template #map>
-      <div class="flex h-full flex-col">
+      <div ref="mapColumn" class="flex h-full flex-col">
         <div class="relative min-h-0 flex-1">
           <BaseMap class="[&_canvas]:cursor-crosshair" :initial="initialMap" @ready="onReady">
             <template #search><AddressSearch /></template>
           </BaseMap>
         </div>
-        <div v-if="view" class="h-[42%] min-h-52 shrink-0 border-t border-line">
+        <div v-if="view" class="relative min-h-52 shrink-0 border-t border-line" :style="{ height: `${stripShare * 100}%` }">
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Panorama height"
+            :aria-valuenow="Math.round(stripShare * 100)"
+            :aria-valuemin="STRIP_RANGE[0] * 100"
+            :aria-valuemax="STRIP_RANGE[1] * 100"
+            tabindex="0"
+            title="Drag to resize · double-click to reset"
+            class="group absolute inset-x-0 -top-1.5 z-20 h-3 cursor-row-resize touch-none"
+            @pointerdown="startStripResize"
+            @dblclick="resetStrip"
+            @keydown="onStripKey"
+          >
+            <span
+              class="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 transition-colors group-hover:bg-accent group-focus-visible:bg-accent"
+              :class="resizingStrip ? 'bg-accent' : 'bg-transparent'"
+            />
+          </div>
+          <!-- While resizing, keep the map and the strip from grabbing pointer events -->
+          <div v-if="stripMoved" class="fixed inset-0 z-40 cursor-row-resize" />
           <PanoramaView
             v-if="pano.result.value"
             :result="pano.result.value"
