@@ -129,7 +129,7 @@ describe('azimuth scale', () => {
 
 describe('share link', () => {
   const view = { lat: 45.93391234, lon: 6.83781234, azimuth: 140, fov: 90, distanceKm: 100, height: 2 }
-  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const }
+  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5 }
 
   it('writes only what differs from the defaults', () => {
     expect(panoramaToQuery(view, options)).toEqual({ vp: '45.93391,6.83781', az: '140' })
@@ -149,8 +149,14 @@ describe('share link', () => {
     expect(panoramaFromQuery(q)).toMatchObject({ lat: 45.93391, lon: 6.83781, azimuth: 140, fov: 120, distanceKm: 50, textured: true })
   })
 
+  it('carries high quality and the ridge lines', () => {
+    const q = panoramaToQuery(view, { ...options, highQuality: true, ridgeStrength: 0.8, ridgeSensitivity: 1 })
+    expect(q).toMatchObject({ hq: '1', ridges: '0.8', ridgesens: '1' })
+    expect(panoramaFromQuery(q)).toMatchObject({ highQuality: true, ridgeStrength: 0.8, ridgeSensitivity: 1 })
+  })
+
   it('ignores invalid values', () => {
-    expect(panoramaFromQuery({ vp: '95,6', az: 'x', fov: '500', h: '-3', dist: '0', imagery: '<script>', quality: '7' })).toEqual({})
+    expect(panoramaFromQuery({ vp: '95,6', az: 'x', fov: '500', h: '-3', dist: '0', imagery: '<script>', quality: '7', hq: 'yes', ridges: '2', ridgesens: '-1' })).toEqual({})
     expect(panoramaFromQuery({ az: '-90' })).toEqual({ azimuth: 270 })
   })
 })
