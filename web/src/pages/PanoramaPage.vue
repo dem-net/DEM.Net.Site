@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Map as MlMap, MapMouseEvent } from 'maplibre-gl'
-import { Crosshair, ExternalLink, Mountain, MousePointerClick, RefreshCw } from '@lucide/vue'
+import { Crosshair, ExternalLink, Map as MapIcon, Mountain, MousePointerClick, RefreshCw } from '@lucide/vue'
 import { safeUrl } from '@/api/client'
 import type { PanoramaOptions, PanoramaView as View } from '@/api/types'
 import AddressSearch from '@/components/map/AddressSearch.vue'
@@ -92,6 +92,20 @@ onBeforeUnmount(() => clearTimeout(urlTimer))
 function shareUrl(): string {
   const q = view.value ? panoramaToQuery(view.value, options) : {}
   return `${location.origin}/panorama?${new URLSearchParams(q)}`
+}
+
+// Mobile: the map and the panorama take turns in the whole map column (tabs), Generate stays in the tab bar.
+const mobileQuery = window.matchMedia('(max-width: 767.98px)')
+const isMobile = ref(mobileQuery.matches)
+const onMobileChange = (e: MediaQueryListEvent) => (isMobile.value = e.matches)
+onMounted(() => mobileQuery.addEventListener('change', onMobileChange))
+onBeforeUnmount(() => mobileQuery.removeEventListener('change', onMobileChange))
+const mobileTab = ref<'map' | 'panorama'>('map')
+const showStrip = computed(() => !isMobile.value || mobileTab.value === 'panorama')
+
+function generate() {
+  mobileTab.value = 'panorama'
+  pano.generate()
 }
 
 // Height of the panorama strip under the map, as a share of the map column: dragged on its top edge, remembered.
@@ -266,7 +280,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
 </script>
 
 <template>
-  <ToolLayout title="Panorama" subtitle="The view from any point: the skyline as seen from there, with the names of the summits in sight.">
+  <ToolLayout tall-map title="Panorama" subtitle="The view from any point: the skyline as seen from there, with the names of the summits in sight.">
     <template #actions>
       <ShareButton v-if="view" :get-url="shareUrl" title="Panorama · Elevation API" />
     </template>
@@ -275,7 +289,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
       <StepBlock :n="1" title="Viewpoint" :done="!!viewpoint">
         <p v-if="!viewpoint" class="mb-3 flex items-start gap-2 text-sm text-ink-2">
           <MousePointerClick class="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-          Click the map where you stand, or search for a place.
+          {{ isMobile ? 'Tap' : 'Click' }} the map where you stand, or search for a place.
         </p>
         <div v-else class="mb-3 text-sm">
           <p class="tabular-nums">{{ viewpoint.lat.toFixed(5) }}, {{ viewpoint.lon.toFixed(5) }}</p>
@@ -390,8 +404,8 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
       </div>
     </template>
 
-    <template #footer>
-      <button type="button" class="btn btn-primary w-full py-2.5" :disabled="!view || pano.loading.value" @click="pano.generate()">
+    <template v-if="!isMobile" #footer>
+      <button type="button" class="btn btn-primary w-full py-2.5" :disabled="!view || pano.loading.value" @click="generate">
         <RefreshCw v-if="pano.loading.value" class="size-4 animate-spin" aria-hidden="true" />
         <Mountain v-else class="size-4" aria-hidden="true" />
         {{ pano.loading.value ? 'Rendering…' : pano.result.value ? 'Generate again' : 'Generate panorama' }}
@@ -403,13 +417,62 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
 
     <template #map>
       <div ref="mapColumn" class="flex h-full flex-col">
+        <!-- Mobile tab bar: map or panorama, and the primary action -->
+        <div v-if="isMobile" class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-2 py-1.5">
+          <div class="flex rounded-lg border border-line p-0.5 text-sm" role="tablist" aria-label="View">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="mobileTab === 'map'"
+              class="flex items-center gap-1.5 rounded-md px-3 py-1.5"
+              :class="mobileTab === 'map' ? 'bg-accent-soft font-medium text-ink' : 'text-ink-3'"
+              @click="mobileTab = 'map'"
+            >
+              <MapIcon class="size-4" aria-hidden="true" /> Map
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="mobileTab === 'panorama'"
+              :disabled="!view"
+              class="flex items-center gap-1.5 rounded-md px-3 py-1.5 disabled:opacity-40"
+              :class="mobileTab === 'panorama' ? 'bg-accent-soft font-medium text-ink' : 'text-ink-3'"
+              @click="mobileTab = 'panorama'"
+            >
+              <Mountain class="size-4" aria-hidden="true" /> Panorama
+              <span v-if="pano.stale.value && !pano.loading.value" class="size-1.5 rounded-full bg-warn" aria-label="not up to date" />
+            </button>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary ml-auto px-3 py-2 text-sm"
+            :disabled="!view || pano.loading.value"
+            @click="generate"
+          >
+            <RefreshCw v-if="pano.loading.value" class="size-4 animate-spin" aria-hidden="true" />
+            <Mountain v-else class="size-4" aria-hidden="true" />
+            {{ pano.loading.value ? 'Rendering…' : pano.result.value ? (pano.stale.value ? 'Update' : 'Again') : 'Generate' }}
+          </button>
+        </div>
+        <p v-if="isMobile && downloadError" role="alert" class="shrink-0 bg-danger-soft px-3 py-1.5 text-xs text-danger">{{ downloadError }}</p>
+        <div class="relative flex min-h-0 flex-1 flex-col">
         <div class="relative min-h-0 flex-1">
           <BaseMap class="[&_canvas]:cursor-crosshair" :initial="initialMap" @ready="onReady">
             <template #search><AddressSearch /></template>
           </BaseMap>
         </div>
-        <div v-if="view" class="relative min-h-52 shrink-0 border-t border-line" :style="{ height: `${stripShare * 100}%` }">
+        <!-- Mobile: covers the map (kept laid out underneath, so it can still fly to a summit) -->
+        <div
+          v-if="view"
+          :class="
+            isMobile
+              ? ['absolute inset-0 z-20', showStrip ? '' : 'pointer-events-none invisible']
+              : 'relative min-h-52 shrink-0 border-t border-line'
+          "
+          :style="isMobile ? undefined : { height: `${stripShare * 100}%` }"
+        >
           <div
+            v-if="!isMobile"
             role="separator"
             aria-orientation="horizontal"
             aria-label="Panorama height"
@@ -446,6 +509,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
             <p v-else-if="pano.loading.value">Rendering the panorama…</p>
             <p v-else>Set the view, then generate the panorama.</p>
           </div>
+        </div>
         </div>
       </div>
     </template>

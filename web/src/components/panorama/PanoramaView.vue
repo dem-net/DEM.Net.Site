@@ -155,23 +155,74 @@ const readout = computed(() => {
   }
 })
 
-/** Places only show their details here: the map has its own town names. */
+/** Places only show their details here: the map has its own town names. A tap pins them (no hover on touch screens). */
 const hoveredPlace = ref<PanoramaPlace | null>(null)
+const pinnedPlace = ref<PanoramaPlace | null>(null)
+const shownPlace = computed(() => hoveredPlace.value ?? pinnedPlace.value)
+watch(
+  () => props.result,
+  () => (pinnedPlace.value = null),
+)
+
+function pinPlace(p: PanoramaPlace) {
+  if (drag?.moved) return
+  pinnedPlace.value = pinnedPlace.value === p ? null : p
+}
+
+/** A tap on the image itself (not on a name) unpins the place. */
+function onBackgroundClick(e: MouseEvent) {
+  if (drag?.moved || (e.target as Element).closest('g[role]')) return
+  pinnedPlace.value = null
+}
 
 function hoverPeak(p: PanoramaPeak | null) {
   hovered.value = p
   emit('hover', p ? indexOf(p) : null)
 }
 
-// Drag to pan, in both directions
+// Drag to pan, in both directions; pinch to zoom on touch screens (the strip has touch-action: none, so the
+// browser neither scrolls it nor zooms the page)
 let drag: { id: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null
+const touches = new Map<number, { x: number; y: number }>()
+/** Zoom and image point under the fingers' midpoint when the pinch began. */
+let pinch: { distance: number; zoom: number; ix: number; iy: number } | null = null
+
+function touchPair() {
+  const [a, b] = [...touches.values()]
+  return { midX: (a!.x + b!.x) / 2, midY: (a!.y + b!.y) / 2, distance: Math.max(1, Math.hypot(a!.x - b!.x, a!.y - b!.y)) }
+}
+
+function startDrag(id: number, x: number, y: number, moved: boolean) {
+  const el = scroller.value
+  if (el) drag = { id, x, y, left: el.scrollLeft, top: el.scrollTop, moved }
+}
+
 function onPointerDown(e: PointerEvent) {
-  if (e.button !== 0 || !scroller.value) return
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: scroller.value.scrollLeft, top: scroller.value.scrollTop, moved: false }
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (touches.size === 2) {
+      const { midX, midY, distance } = touchPair()
+      const image = imagePoint(midX, midY)
+      if (image) pinch = { distance, zoom: zoom.value, ...image }
+      // a pinch is never a tap on a name
+      if (drag) drag.moved = true
+      return
+    }
+    if (touches.size > 2) return
+  }
+  if (e.button !== 0) return
+  startDrag(e.pointerId, e.clientX, e.clientY, false)
 }
 function onPointerMove(e: PointerEvent) {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pinch && touches.size >= 2) {
+    const { midX, midY, distance } = touchPair()
+    zoomAround(pinch.zoom * (distance / pinch.distance), pinch.ix, pinch.iy, midX, midY)
+    return
+  }
   const rect = content.value?.getBoundingClientRect()
-  if (rect) {
+  // the direction readout follows a mouse; under a finger it would only hide what is being dragged
+  if (rect && e.pointerType !== 'touch') {
     const x = e.clientX - rect.left
     const y = e.clientY - rect.top - headroom.value
     pointer.value = x >= 0 && y >= 0 && x <= displayWidth.value && y <= displayHeight.value ? { x, y } : null
@@ -189,24 +240,57 @@ function onPointerMove(e: PointerEvent) {
   el.scrollLeft = drag.left - dx
   el.scrollTop = drag.top - dy
 }
-function onPointerUp() {
+function onPointerUp(e: PointerEvent) {
+  touches.delete(e.pointerId)
+  if (pinch && touches.size < 2) {
+    pinch = null
+    // the finger still down goes on panning from here
+    const [id, t] = [...touches.entries()][0] ?? []
+    if (id != null && t) startDrag(id, t.x, t.y, true)
+    else if (drag) drag.moved = true
+    if (touches.size) return
+  }
+  if (drag && drag.id !== e.pointerId) return
   // after the click event that follows, so a drag ending on a summit name doesn't select it
   setTimeout(() => (drag = null))
 }
 
-function setZoom(next: number, anchorX?: number, anchorY?: number) {
+/** Image pixel under a point of the screen. */
+function imagePoint(clientX: number, clientY: number): { ix: number; iy: number } | null {
+  const r = content.value?.getBoundingClientRect()
+  return r ? { ix: (clientX - r.left) / scale.value, iy: (clientY - r.top - headroom.value) / scale.value } : null
+}
+
+/**
+ * Zooms so that the image pixel (ix, iy) ends up under the screen point (clientX, clientY). The scroll position is
+ * set once the new size is rendered, from the latest request only (a pinch asks many times per frame).
+ */
+let anchor: { ix: number; iy: number; clientX: number; clientY: number } | null = null
+function zoomAround(next: number, ix: number, iy: number, clientX: number, clientY: number) {
+  zoom.value = Math.min(ZOOM_MAX, Math.max(zoomMin.value, next))
+  const pending = anchor != null
+  anchor = { ix, iy, clientX, clientY }
+  if (pending) return
+  void nextTick(() => {
+    const a = anchor
+    anchor = null
+    const el = scroller.value
+    const r = content.value?.getBoundingClientRect()
+    if (!a || !el || !r) return
+    el.scrollLeft += r.left + a.ix * scale.value - a.clientX
+    el.scrollTop += r.top + headroom.value + a.iy * scale.value - a.clientY
+  })
+}
+
+function setZoom(next: number, clientX?: number, clientY?: number) {
   const el = scroller.value
   const z = Math.min(ZOOM_MAX, Math.max(zoomMin.value, next))
   if (!el || z === zoom.value) return
-  const ax = anchorX ?? el.clientWidth / 2
-  const ay = anchorY ?? (el.clientHeight - SCALE_BAR) / 2
-  const imageX = (el.scrollLeft + ax) / scale.value
-  const imageY = (el.scrollTop + ay) / scale.value
-  zoom.value = z
-  void nextTick(() => {
-    el.scrollLeft = imageX * scale.value - ax
-    el.scrollTop = imageY * scale.value - ay
-  })
+  const box = el.getBoundingClientRect()
+  const x = clientX ?? box.left + el.clientWidth / 2
+  const y = clientY ?? box.top + (el.clientHeight - SCALE_BAR) / 2
+  const image = imagePoint(x, y)
+  if (image) zoomAround(z, image.ix, image.iy, x, y)
 }
 
 function onWheel(e: WheelEvent) {
@@ -218,12 +302,12 @@ function onWheel(e: WheelEvent) {
   // vertical wheel zooms; horizontal wheel/trackpad scrolls natively
   if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
   e.preventDefault()
-  const rect = scroller.value!.getBoundingClientRect()
-  setZoom(zoom.value * Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top)
+  setZoom(zoom.value * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)
 }
 
 function select(p: PanoramaPeak) {
   if (drag?.moved) return
+  pinnedPlace.value = null
   emit('select', indexOf(p))
 }
 
@@ -235,9 +319,10 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
   <div class="relative flex h-full flex-col bg-surface">
     <div
       ref="scroller"
-      class="relative min-h-0 flex-1 cursor-grab overflow-auto overscroll-contain select-none active:cursor-grabbing"
+      class="relative min-h-0 flex-1 cursor-grab touch-none overflow-auto overscroll-contain select-none active:cursor-grabbing"
       tabindex="0"
-      aria-label="Panorama: drag or use the arrow keys to look around"
+      aria-label="Panorama: drag or use the arrow keys to look around, pinch or use the buttons to zoom"
+      @click="onBackgroundClick"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
@@ -273,6 +358,8 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
             @click="select(p)"
             @keydown.enter="select(p)"
           >
+            <!-- wide invisible hit area along the leader line, for fingers -->
+            <line :x1="p.x * scale" :x2="p.x * scale" :y1="p.y * scale + 6" :y2="baseline - 4" stroke="transparent" stroke-width="18" />
             <line
               :x1="p.x * scale"
               :x2="p.x * scale"
@@ -295,7 +382,7 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
           <g
             v-for="p in placeLabels"
             :key="'place' + p.name + p.x"
-            class="pointer-events-auto cursor-default outline-none"
+            class="pointer-events-auto cursor-pointer outline-none"
             :class="p.visible ? '' : 'opacity-45'"
             role="img"
             tabindex="0"
@@ -304,21 +391,23 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
             @pointerleave="hoveredPlace = null"
             @focus="hoveredPlace = p"
             @blur="hoveredPlace = null"
+            @click="pinPlace(p)"
           >
+            <line :x1="p.x * scale" :x2="p.x * scale" :y1="p.y * scale + 6" :y2="baseline - 4" stroke="transparent" stroke-width="18" />
             <line
               :x1="p.x * scale"
               :x2="p.x * scale"
               :y1="p.y * scale - 3"
               :y2="baseline"
-              :stroke="hoveredPlace === p ? '#d97706' : 'rgb(30 58 138 / 0.7)'"
+              :stroke="shownPlace === p ? '#d97706' : 'rgb(30 58 138 / 0.7)'"
               stroke-dasharray="4 2"
               stroke-width="1"
             />
-            <rect :x="p.x * scale - 2.5" :y="p.y * scale - 2.5" width="5" height="5" :fill="hoveredPlace === p ? '#d97706' : '#1e3a8a'" stroke="#fff" stroke-width="0.8" />
+            <rect :x="p.x * scale - 2.5" :y="p.y * scale - 2.5" width="5" height="5" :fill="shownPlace === p ? '#d97706' : '#1e3a8a'" stroke="#fff" stroke-width="0.8" />
             <text
               :transform="`translate(${p.x * scale + 2}, ${baseline - 3}) rotate(-50)`"
               class="panorama-label panorama-label-place"
-              :class="[hoveredPlace === p ? 'font-semibold' : '', p.kind === 'city' ? 'panorama-label-city' : '']"
+              :class="[shownPlace === p ? 'font-semibold' : '', p.kind === 'city' ? 'panorama-label-city' : '']"
             >
               {{ peakLabel(p.name, 22) }}
             </text>
@@ -341,24 +430,24 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
       </div>
     </div>
 
-    <!-- Place details -->
+    <!-- Place details (bottom left on phones, where the toolbar leaves no room at the top) -->
     <div
-      v-if="hoveredPlace"
-      class="card pointer-events-none absolute top-2 left-2 z-10 max-w-64 px-3 py-2 text-xs shadow-md"
+      v-if="shownPlace"
+      class="card pointer-events-none absolute bottom-8 left-2 z-10 max-w-64 px-3 py-2 text-xs shadow-md sm:top-2 sm:bottom-auto"
       role="status"
     >
-      <p class="font-semibold text-ink">{{ hoveredPlace.name }}</p>
-      <p class="text-ink-2">{{ placeDescription(hoveredPlace) }}</p>
+      <p class="font-semibold text-ink">{{ shownPlace.name }}</p>
+      <p class="text-ink-2">{{ placeDescription(shownPlace) }}</p>
       <p class="text-ink-2">
-        {{ Math.round(hoveredPlace.elevation) }} m · {{ formatDistance(hoveredPlace.distance) }} · {{ Math.round(hoveredPlace.azimuth) }}° {{ compassName(hoveredPlace.azimuth) }}
+        {{ Math.round(shownPlace.elevation) }} m · {{ formatDistance(shownPlace.distance) }} · {{ Math.round(shownPlace.azimuth) }}° {{ compassName(shownPlace.azimuth) }}
       </p>
-      <p v-if="!hoveredPlace.visible" class="text-warn">Hidden by nearer terrain</p>
+      <p v-if="!shownPlace.visible" class="text-warn">Hidden by nearer terrain</p>
     </div>
 
     <!-- Summit details -->
     <div
       v-else-if="tooltipPeak"
-      class="card pointer-events-none absolute top-2 left-2 z-10 max-w-64 px-3 py-2 text-xs shadow-md"
+      class="card pointer-events-none absolute bottom-8 left-2 z-10 max-w-64 px-3 py-2 text-xs shadow-md sm:top-2 sm:bottom-auto"
       role="status"
     >
       <p class="font-semibold text-ink">{{ tooltipPeak.name }}</p>
@@ -373,40 +462,44 @@ const tooltipPeak = computed(() => hovered.value ?? highlighted.value)
       <span v-if="loading" class="card flex items-center gap-1.5 px-2 py-1 text-xs text-ink-2" role="status">
         <LoaderCircle class="size-3.5 animate-spin text-accent" aria-hidden="true" /> Rendering…
       </span>
-      <span v-else-if="stale" class="card px-2 py-1 text-xs text-ink-3" title="The view changed: generate again to update">Not up to date</span>
+      <span v-else-if="stale" class="card px-2 py-1 text-xs text-ink-3" title="The view changed: generate again to update">
+        <span class="sm:hidden">Outdated</span><span class="hidden sm:inline">Not up to date</span>
+      </span>
       <span v-else-if="result.draft" class="card px-2 py-1 text-xs text-ink-3">Draft</span>
       <button
         v-if="hiddenCount"
         type="button"
-        class="btn btn-secondary px-2 py-1 text-xs"
+        class="btn btn-secondary px-2 py-1 text-xs pointer-coarse:px-2.5 pointer-coarse:py-2"
         :aria-pressed="showHidden"
+        aria-label="Show the names hidden by nearer terrain"
         :title="showHidden ? 'Hide the names hidden by nearer terrain' : 'Also show the summits and towns hidden by nearer terrain'"
         @click="showHidden = !showHidden"
       >
         <component :is="showHidden ? EyeOff : Eye" class="size-3.5" aria-hidden="true" />
-        {{ showHidden ? 'Visible only' : `Hidden (${hiddenCount})` }}
+        <span class="hidden sm:inline">{{ showHidden ? 'Visible only' : `Hidden (${hiddenCount})` }}</span>
+        <span v-if="!showHidden" class="sm:hidden">{{ hiddenCount }}</span>
       </button>
       <button
         v-if="result.places.length"
         type="button"
-        class="btn btn-secondary px-2 py-1 text-xs"
+        class="btn btn-secondary px-2 py-1 text-xs pointer-coarse:px-2.5 pointer-coarse:py-2"
         :class="showPlaces ? '!border-accent !text-accent' : ''"
         :aria-pressed="showPlaces"
         :title="showPlaces ? 'Hide the names of cities and towns' : 'Show the names of cities and towns'"
         @click="showPlaces = !showPlaces"
       >
-        <Building2 class="size-3.5" aria-hidden="true" /> Towns
+        <Building2 class="size-3.5" aria-hidden="true" /> <span class="hidden sm:inline">Towns</span>
       </button>
       <div class="flex">
-        <button type="button" class="btn btn-secondary rounded-r-none px-2 py-1" aria-label="Zoom out" :disabled="zoom <= zoomMin" @click="setZoom(zoom / 1.4)">
+        <button type="button" class="btn btn-secondary rounded-r-none px-2 py-1 pointer-coarse:px-2.5 pointer-coarse:py-2" aria-label="Zoom out" :disabled="zoom <= zoomMin" @click="setZoom(zoom / 1.4)">
           <Minus class="size-3.5" />
         </button>
-        <button type="button" class="btn btn-secondary -ml-px rounded-l-none px-2 py-1" aria-label="Zoom in" :disabled="zoom >= ZOOM_MAX" @click="setZoom(zoom * 1.4)">
+        <button type="button" class="btn btn-secondary -ml-px rounded-l-none px-2 py-1 pointer-coarse:px-2.5 pointer-coarse:py-2" aria-label="Zoom in" :disabled="zoom >= ZOOM_MAX" @click="setZoom(zoom * 1.4)">
           <Plus class="size-3.5" />
         </button>
       </div>
-      <button type="button" class="btn btn-primary px-2.5 py-1 text-xs" :disabled="loading || result.draft" @click="emit('download', showPlaces && result.places.length > 0)">
-        <Download class="size-3.5" aria-hidden="true" /> Image
+      <button type="button" class="btn btn-primary px-2.5 py-1 text-xs pointer-coarse:py-2" :disabled="loading || result.draft" aria-label="Download the image" title="Download the image" @click="emit('download', showPlaces && result.places.length > 0)">
+        <Download class="size-3.5" aria-hidden="true" /> <span class="hidden sm:inline">Image</span>
       </button>
     </div>
 

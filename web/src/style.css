@@ -193,3 +193,11 @@
 .panorama-handle:active {
   cursor: grabbing;
 }
+/* A larger, invisible grip around both, for fingers (the markers themselves stay small) */
+.panorama-viewpoint::after,
+.panorama-handle::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  border-radius: 9999px;
+}
