@@ -7,7 +7,8 @@ import type { PanoramaOptions, PanoramaPeak, PanoramaResult, PanoramaView } from
  *
  * Share link keys: vp=lat,lon (the viewpoint, kept in the address bar like ?bbox=), az (azimuth),
  * fov, h (eye height), dist (km), imagery (textured with this imagery), quality (1–3, imagery detail),
- * hq (1: high quality), ridges (ridge line strength, 0–1), ridgesens (ridge line sensitivity, 0–1).
+ * hq (1: high quality), ridges (ridge line strength, 0–1), ridgesens (ridge line sensitivity, 0–1),
+ * compact (1: a compact strip, not down to the valley below).
  */
 
 export const PANORAMA_DEFAULTS = { azimuth: 180, fov: 90, distanceKm: 100, height: 2 } as const
@@ -170,7 +171,7 @@ const NAME = /^[\w .()-]{1,100}$/
 const round = (n: number, digits: number) => +n.toFixed(digits)
 
 /** Keys applied once then removed from the address bar (vp and az stay). */
-export const PANORAMA_LINK_KEYS = ['fov', 'h', 'dist', 'imagery', 'quality', 'hq', 'ridges', 'ridgesens'] as const
+export const PANORAMA_LINK_KEYS = ['fov', 'h', 'dist', 'imagery', 'quality', 'hq', 'ridges', 'ridgesens', 'compact'] as const
 
 export function viewpointToParam(lat: number, lon: number): string {
   return `${round(lat, 5)},${round(lon, 5)}`
@@ -198,6 +199,7 @@ export function panoramaToQuery(v: PanoramaView, o: PanoramaOptions): Query {
   if (o.highQuality) q.hq = '1'
   if (o.ridgeStrength !== PANORAMA_RIDGES.strength) q.ridges = String(round(o.ridgeStrength, 2))
   if (o.ridgeSensitivity !== PANORAMA_RIDGES.sensitivity) q.ridgesens = String(round(o.ridgeSensitivity, 2))
+  if (!o.fullExtent) q.compact = '1'
   return q
 }
 
@@ -228,5 +230,6 @@ export function panoramaFromQuery(q: LocationQuery): Partial<PanoramaView> & Par
   if (first(q, 'ridges') && inRange(ridges, [0, 1])) out.ridgeStrength = ridges
   const ridgeSensitivity = Number(first(q, 'ridgesens'))
   if (first(q, 'ridgesens') && inRange(ridgeSensitivity, [0, 1])) out.ridgeSensitivity = ridgeSensitivity
+  if (first(q, 'compact') === '1') out.fullExtent = false
   return out
 }

@@ -51,6 +51,7 @@ const options = reactive<PanoramaOptions>({
   highQuality: linked.highQuality ?? false,
   ridgeStrength: linked.ridgeStrength ?? PANORAMA_RIDGES.strength,
   ridgeSensitivity: linked.ridgeSensitivity ?? PANORAMA_RIDGES.sensitivity,
+  fullExtent: linked.fullExtent ?? true,
 })
 const percent = (f: number) => `${Math.round(f * 100)} %`
 
@@ -371,6 +372,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
         <div class="space-y-4">
           <ToggleSwitch v-model="options.textured" label="Imagery" hint="Colour the terrain with satellite imagery instead of the shaded relief" />
           <ImageryFields v-if="options.textured" v-model:provider="options.imageryProvider" v-model:quality="options.textureQuality" />
+          <ToggleSwitch v-model="options.fullExtent" label="Show the valley below" hint="Down to the lowest terrain in sight. Off: a compact strip around the skyline." />
           <ToggleSwitch v-model="options.highQuality" label="High quality" hint="Twice the resolution, sharper imagery near the viewpoint. Slower to render." />
           <div>
             <label class="field-label" for="pano-ridges">Ridge lines: {{ options.ridgeStrength > 0 ? percent(options.ridgeStrength) : 'off' }}</label>
