@@ -129,7 +129,7 @@ describe('azimuth scale', () => {
 
 describe('share link', () => {
   const view = { lat: 45.93391234, lon: 6.83781234, azimuth: 140, fov: 90, distanceKm: 100, height: 2 }
-  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true }
+  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true, buildings: false, buildingsKm: 5 }
 
   it('writes only what differs from the defaults', () => {
     expect(panoramaToQuery(view, options)).toEqual({ vp: '45.93391,6.83781', az: '140' })
@@ -161,6 +161,16 @@ describe('share link', () => {
     expect(q.compact).toBe('1')
     expect(panoramaFromQuery(q).fullExtent).toBe(false)
     expect(panoramaFromQuery({ compact: 'yes' }).fullExtent).toBeUndefined()
+  })
+
+  it('carries the buildings and their distance', () => {
+    expect(panoramaToQuery(view, { ...options, buildingsKm: 8 }).bld).toBeUndefined()
+    expect(panoramaToQuery(view, { ...options, buildings: true })).toMatchObject({ bld: '1' })
+    expect(panoramaToQuery(view, { ...options, buildings: true }).bldkm).toBeUndefined()
+    const q = panoramaToQuery(view, { ...options, buildings: true, buildingsKm: 2.5 })
+    expect(q).toMatchObject({ bld: '1', bldkm: '2.5' })
+    expect(panoramaFromQuery(q)).toMatchObject({ buildings: true, buildingsKm: 2.5 })
+    expect(panoramaFromQuery({ bld: 'yes', bldkm: '40' })).toEqual({})
   })
 
   it('ignores invalid values', () => {

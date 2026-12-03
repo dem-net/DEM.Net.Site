@@ -20,6 +20,7 @@ import {
   normalizeAzimuth,
   PANORAMA_DEFAULTS,
   PANORAMA_IMAGERY,
+  PANORAMA_BUILDINGS_KM,
   PANORAMA_LIMITS,
   PANORAMA_LINK_KEYS,
   PANORAMA_RIDGES,
@@ -52,6 +53,8 @@ const options = reactive<PanoramaOptions>({
   ridgeStrength: linked.ridgeStrength ?? PANORAMA_RIDGES.strength,
   ridgeSensitivity: linked.ridgeSensitivity ?? PANORAMA_RIDGES.sensitivity,
   fullExtent: linked.fullExtent ?? true,
+  buildings: linked.buildings ?? false,
+  buildingsKm: linked.buildingsKm ?? PANORAMA_BUILDINGS_KM,
 })
 const percent = (f: number) => `${Math.round(f * 100)} %`
 
@@ -373,6 +376,20 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
           <ToggleSwitch v-model="options.textured" label="Imagery" hint="Colour the terrain with satellite imagery instead of the shaded relief" />
           <ImageryFields v-if="options.textured" v-model:provider="options.imageryProvider" v-model:quality="options.textureQuality" />
           <ToggleSwitch v-model="options.fullExtent" label="Show the valley below" hint="Down to the lowest terrain in sight. Off: a compact strip around the skyline." />
+          <ToggleSwitch v-model="options.buildings" label="3D buildings" hint="Buildings near the viewpoint, with their heights and roofs." />
+          <div v-if="options.buildings">
+            <label class="field-label" for="pano-buildings">Buildings up to {{ options.buildingsKm }} km</label>
+            <input
+              id="pano-buildings"
+              v-model.number="options.buildingsKm"
+              type="range"
+              :min="PANORAMA_LIMITS.buildingsKm[0]"
+              :max="PANORAMA_LIMITS.buildingsKm[1]"
+              step="0.5"
+              class="w-full accent-[var(--c-accent)]"
+            />
+            <p v-if="pano.result.value?.buildingsAvailable === false" class="mt-1 text-xs text-ink-3">Buildings are not available on this server.</p>
+          </div>
           <ToggleSwitch v-model="options.highQuality" label="High quality" hint="Twice the resolution, sharper imagery near the viewpoint. Slower to render." />
           <div>
             <label class="field-label" for="pano-ridges">Ridge lines: {{ options.ridgeStrength > 0 ? percent(options.ridgeStrength) : 'off' }}</label>

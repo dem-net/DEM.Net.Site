@@ -336,6 +336,10 @@ export interface PanoramaOptions {
   ridgeSensitivity: number
   /** Down to the lowest terrain in sight (a valley below the viewpoint); false for a compact strip. */
   fullExtent: boolean
+  /** Draw the 3D buildings near the viewpoint. */
+  buildings: boolean
+  /** How far buildings are drawn, km (0.5–15). */
+  buildingsKm: number
 }
 
 export interface PanoramaPeak {
@@ -386,6 +390,10 @@ export interface PanoramaResult {
   /** Cities and towns, largest first (empty from an API without them). */
   places: PanoramaPlace[]
   peaksAvailable: boolean
+  /** False when the server has no building data (absent from older APIs). */
+  buildingsAvailable?: boolean
+  /** Buildings drawn (absent from older APIs). */
+  buildings?: number
   draft: boolean
   /** Twice the resolution: image pixels per pixel of a standard render are 2 (absent from older APIs). */
   highQuality?: boolean

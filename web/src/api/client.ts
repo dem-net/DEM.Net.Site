@@ -1,6 +1,6 @@
 import { GENERATION_KINDS } from './types'
 import { viewerFromApi, viewerToApi } from './viewerSettings'
-import { PANORAMA_RIDGES } from '@/composables/panorama'
+import { PANORAMA_BUILDINGS_KM, PANORAMA_RIDGES } from '@/composables/panorama'
 import type {
   AssetInfo,
   Attribution,
@@ -349,6 +349,8 @@ export function panoramaPath(v: PanoramaView, o: PanoramaOptions, draft: boolean
     ridgeStrength: o.ridgeStrength !== PANORAMA_RIDGES.strength ? r(o.ridgeStrength, 2) : null,
     ridgeSensitivity: o.ridgeSensitivity !== PANORAMA_RIDGES.sensitivity ? r(o.ridgeSensitivity, 2) : null,
     fullExtent: o.fullExtent ? null : false,
+    buildings: o.buildings || null,
+    buildingsDistance: o.buildings && o.buildingsKm !== PANORAMA_BUILDINGS_KM ? r(o.buildingsKm, 1) : null,
   })}`
 }
 
