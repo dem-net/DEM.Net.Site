@@ -5,7 +5,12 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
-defineProps<{ title: string; subtitle?: string }>()
+const props = defineProps<{
+  title: string
+  subtitle?: string
+  /** Mobile: give the map 60% of the height instead of 45% (pages where the map column is the main view). */
+  tallMap?: boolean
+}>()
 
 const DEFAULT_WIDTH = 380
 const MIN_WIDTH = 320
@@ -109,7 +114,8 @@ defineExpose({ scrollToFooter, scrollToTop })
     <aside
       ref="aside"
       :style="panelStyle"
-      class="@container relative order-2 flex max-h-[55dvh] min-h-0 flex-col overflow-y-auto overscroll-contain border-t border-line bg-surface md:order-1 md:max-h-none md:w-(--panel-w) md:shrink-0 md:overflow-visible md:border-t-0 md:border-r"
+      :class="props.tallMap ? 'max-h-[40dvh]' : 'max-h-[55dvh]'"
+      class="@container relative order-2 flex min-h-0 flex-col overflow-y-auto overscroll-contain border-t border-line bg-surface md:order-1 md:max-h-none md:w-(--panel-w) md:shrink-0 md:overflow-visible md:border-t-0 md:border-r"
     >
       <div class="flex items-start gap-3 border-b border-line px-5 pt-4 pb-3">
         <div class="min-w-0 flex-1">
@@ -151,7 +157,7 @@ defineExpose({ scrollToFooter, scrollToTop })
         />
       </div>
     </aside>
-    <section class="relative order-1 min-h-[45dvh] min-w-0 flex-1 md:order-2 md:min-h-0">
+    <section class="relative order-1 min-w-0 flex-1 md:order-2 md:min-h-0" :class="props.tallMap ? 'min-h-[60dvh]' : 'min-h-[45dvh]'">
       <slot name="map" />
       <!-- While dragging, keep the map from grabbing pointer events -->
       <div v-if="dragging" class="absolute inset-0 z-40 cursor-col-resize" />
