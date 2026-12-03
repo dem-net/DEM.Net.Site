@@ -393,7 +393,7 @@ describe('gallery', () => {
 
 describe('panoramaPath', () => {
   const view = { lat: 45.93391234, lon: 6.837812, azimuth: 140.04, fov: 90, distanceKm: 100, height: 2 }
-  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true }
+  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true, buildings: false, buildingsKm: 5 }
 
   it('sends the view, a width from the field of view, no imagery for the shaded relief', () => {
     const q = new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1])
@@ -419,6 +419,15 @@ describe('panoramaPath', () => {
   it('sends fullExtent only when off', () => {
     expect(new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1]).get('fullExtent')).toBeNull()
     expect(new URLSearchParams(panoramaPath(view, { ...shaded, fullExtent: false }, false).split('?')[1]).get('fullExtent')).toBe('false')
+  })
+
+  it('sends the buildings only when on, their distance only when not the default', () => {
+    const get = (o: Partial<typeof shaded>, key: string) => new URLSearchParams(panoramaPath(view, { ...shaded, ...o }, false).split('?')[1]).get(key)
+    expect(get({}, 'buildings')).toBeNull()
+    expect(get({ buildingsKm: 8 }, 'buildingsDistance')).toBeNull()
+    expect(get({ buildings: true }, 'buildings')).toBe('true')
+    expect(get({ buildings: true }, 'buildingsDistance')).toBeNull()
+    expect(get({ buildings: true, buildingsKm: 2.5 }, 'buildingsDistance')).toBe('2.5')
   })
 
   it('accepts only image data URLs', () => {

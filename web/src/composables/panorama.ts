@@ -16,7 +16,11 @@ export const PANORAMA_LIMITS = {
   fov: [10, 360],
   distanceKm: [5, 200],
   height: [0, 500],
+  buildingsKm: [0.5, 15],
 } as const
+
+/** How far buildings are drawn by default, km (the API's default). */
+export const PANORAMA_BUILDINGS_KM = 5
 
 /** Ridge lines as the API draws them by default. */
 export const PANORAMA_RIDGES = { strength: 0.5, sensitivity: 0.5 } as const
@@ -171,7 +175,7 @@ const NAME = /^[\w .()-]{1,100}$/
 const round = (n: number, digits: number) => +n.toFixed(digits)
 
 /** Keys applied once then removed from the address bar (vp and az stay). */
-export const PANORAMA_LINK_KEYS = ['fov', 'h', 'dist', 'imagery', 'quality', 'hq', 'ridges', 'ridgesens', 'compact'] as const
+export const PANORAMA_LINK_KEYS = ['fov', 'h', 'dist', 'imagery', 'quality', 'hq', 'ridges', 'ridgesens', 'compact', 'bld', 'bldkm'] as const
 
 export function viewpointToParam(lat: number, lon: number): string {
   return `${round(lat, 5)},${round(lon, 5)}`
@@ -200,6 +204,10 @@ export function panoramaToQuery(v: PanoramaView, o: PanoramaOptions): Query {
   if (o.ridgeStrength !== PANORAMA_RIDGES.strength) q.ridges = String(round(o.ridgeStrength, 2))
   if (o.ridgeSensitivity !== PANORAMA_RIDGES.sensitivity) q.ridgesens = String(round(o.ridgeSensitivity, 2))
   if (!o.fullExtent) q.compact = '1'
+  if (o.buildings) {
+    q.bld = '1'
+    if (o.buildingsKm !== PANORAMA_BUILDINGS_KM) q.bldkm = String(round(o.buildingsKm, 1))
+  }
   return q
 }
 
@@ -231,5 +239,8 @@ export function panoramaFromQuery(q: LocationQuery): Partial<PanoramaView> & Par
   const ridgeSensitivity = Number(first(q, 'ridgesens'))
   if (first(q, 'ridgesens') && inRange(ridgeSensitivity, [0, 1])) out.ridgeSensitivity = ridgeSensitivity
   if (first(q, 'compact') === '1') out.fullExtent = false
+  if (first(q, 'bld') === '1') out.buildings = true
+  const buildingsKm = Number(first(q, 'bldkm'))
+  if (first(q, 'bldkm') && inRange(buildingsKm, PANORAMA_LIMITS.buildingsKm)) out.buildingsKm = buildingsKm
   return out
 }
