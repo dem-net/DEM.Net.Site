@@ -393,7 +393,7 @@ describe('gallery', () => {
 
 describe('panoramaPath', () => {
   const view = { lat: 45.93391234, lon: 6.837812, azimuth: 140.04, fov: 90, distanceKm: 100, height: 2 }
-  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5 }
+  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true }
 
   it('sends the view, a width from the field of view, no imagery for the shaded relief', () => {
     const q = new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1])
@@ -414,6 +414,11 @@ describe('panoramaPath', () => {
     expect(q.get('ridgeStrength')).toBe('0')
     expect(q.get('ridgeSensitivity')).toBe('0.85')
     expect(new URLSearchParams(panoramaPath(view, { ...shaded, highQuality: true }, true).split('?')[1]).get('highQuality')).toBeNull()
+  })
+
+  it('sends fullExtent only when off', () => {
+    expect(new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1]).get('fullExtent')).toBeNull()
+    expect(new URLSearchParams(panoramaPath(view, { ...shaded, fullExtent: false }, false).split('?')[1]).get('fullExtent')).toBe('false')
   })
 
   it('accepts only image data URLs', () => {

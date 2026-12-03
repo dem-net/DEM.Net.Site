@@ -334,6 +334,8 @@ export interface PanoramaOptions {
   ridgeStrength: number
   /** Ridge lines: 0 to 1, higher also outlines the spurs in front of their own slopes. */
   ridgeSensitivity: number
+  /** Down to the lowest terrain in sight (a valley below the viewpoint); false for a compact strip. */
+  fullExtent: boolean
 }
 
 export interface PanoramaPeak {

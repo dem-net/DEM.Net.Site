@@ -348,6 +348,7 @@ export function panoramaPath(v: PanoramaView, o: PanoramaOptions, draft: boolean
     highQuality: (!draft && o.highQuality) || null,
     ridgeStrength: o.ridgeStrength !== PANORAMA_RIDGES.strength ? r(o.ridgeStrength, 2) : null,
     ridgeSensitivity: o.ridgeSensitivity !== PANORAMA_RIDGES.sensitivity ? r(o.ridgeSensitivity, 2) : null,
+    fullExtent: o.fullExtent ? null : false,
   })}`
 }
 

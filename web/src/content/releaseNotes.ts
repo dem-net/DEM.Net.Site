@@ -20,6 +20,7 @@ export const releaseNotes: ReleaseNotes[] = [
           'New Panorama tool: click where you stand, drag to turn, then generate the skyline seen from there up to 200 km away, with the names of the summits, cities and towns in sight. Hidden ones can be shown too, the panorama can be made taller, the terrain can be coloured with imagery, and the panorama downloads as an image with its labels.',
           'The header groups GPX to 3D, Textures, Panorama and Elevation in a More tools menu.',
           'Panorama: a High quality option renders twice the resolution with sharper imagery near the viewpoint, and the ridge lines can be made darker, lighter or more detailed (outlining the spurs standing out from their slopes).',
+          'Panorama: the view reaches down into the valley below the viewpoint (Show the valley below, on by default), instead of stopping a little under the skyline.',
         ],
       },
       {
@@ -27,6 +28,7 @@ export const releaseNotes: ReleaseNotes[] = [
         items: [
           'New api/panorama endpoint: the view from a point (Mapterhorn terrain, earth curvature and refraction), with the OpenStreetMap summits, cities and towns in the frame and whether each one is visible. Draft renders follow the user\'s changes in a fraction of a second.',
           'api/panorama: highQuality (twice the resolution, finer imagery near the viewpoint), ridgeStrength and ridgeSensitivity.',
+          'api/panorama: fullExtent (default true) frames the view down to the lowest terrain in sight, such as a valley below the viewpoint.',
         ],
       },
       {
@@ -34,6 +36,7 @@ export const releaseNotes: ReleaseNotes[] = [
         items: [
           'PanoramaService renders panoramas from terrain tiles, optionally coloured with imagery, and tests the visibility of summits and places.',
           'Panoramas: high quality renders (twice the resolution, bilinear imagery up to zoom 19 in the foreground), adjustable ridge line strength and sensitivity.',
+          'Panoramas: FullVerticalExtent frames the view down to the lowest terrain in sight.',
         ],
       },
     ],

@@ -129,7 +129,7 @@ describe('azimuth scale', () => {
 
 describe('share link', () => {
   const view = { lat: 45.93391234, lon: 6.83781234, azimuth: 140, fov: 90, distanceKm: 100, height: 2 }
-  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5 }
+  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true }
 
   it('writes only what differs from the defaults', () => {
     expect(panoramaToQuery(view, options)).toEqual({ vp: '45.93391,6.83781', az: '140' })
@@ -153,6 +153,14 @@ describe('share link', () => {
     const q = panoramaToQuery(view, { ...options, highQuality: true, ridgeStrength: 0.8, ridgeSensitivity: 1 })
     expect(q).toMatchObject({ hq: '1', ridges: '0.8', ridgesens: '1' })
     expect(panoramaFromQuery(q)).toMatchObject({ highQuality: true, ridgeStrength: 0.8, ridgeSensitivity: 1 })
+  })
+
+  it('carries a compact frame, the full extent being the default', () => {
+    expect(panoramaToQuery(view, options).compact).toBeUndefined()
+    const q = panoramaToQuery(view, { ...options, fullExtent: false })
+    expect(q.compact).toBe('1')
+    expect(panoramaFromQuery(q).fullExtent).toBe(false)
+    expect(panoramaFromQuery({ compact: 'yes' }).fullExtent).toBeUndefined()
   })
 
   it('ignores invalid values', () => {
