@@ -328,6 +328,12 @@ export interface PanoramaOptions {
   textured: boolean
   imageryProvider: string
   textureQuality: 1 | 2 | 3
+  /** Twice the resolution, sharper imagery near the viewpoint; slower. */
+  highQuality: boolean
+  /** Ridge lines: how dark, 0 (none) to 1. */
+  ridgeStrength: number
+  /** Ridge lines: 0 to 1, higher also outlines the spurs in front of their own slopes. */
+  ridgeSensitivity: number
 }
 
 export interface PanoramaPeak {
@@ -379,5 +385,7 @@ export interface PanoramaResult {
   places: PanoramaPlace[]
   peaksAvailable: boolean
   draft: boolean
+  /** Twice the resolution: image pixels per pixel of a standard render are 2 (absent from older APIs). */
+  highQuality?: boolean
   attributions: Attribution[]
 }

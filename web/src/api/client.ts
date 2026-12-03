@@ -1,5 +1,6 @@
 import { GENERATION_KINDS } from './types'
 import { viewerFromApi, viewerToApi } from './viewerSettings'
+import { PANORAMA_RIDGES } from '@/composables/panorama'
 import type {
   AssetInfo,
   Attribution,
@@ -344,6 +345,9 @@ export function panoramaPath(v: PanoramaView, o: PanoramaOptions, draft: boolean
     draft: draft || null,
     imageryProvider: o.textured ? o.imageryProvider : null,
     textureQuality: o.textured ? o.textureQuality : null,
+    highQuality: (!draft && o.highQuality) || null,
+    ridgeStrength: o.ridgeStrength !== PANORAMA_RIDGES.strength ? r(o.ridgeStrength, 2) : null,
+    ridgeSensitivity: o.ridgeSensitivity !== PANORAMA_RIDGES.sensitivity ? r(o.ridgeSensitivity, 2) : null,
   })}`
 }
 

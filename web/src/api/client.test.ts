@@ -393,7 +393,7 @@ describe('gallery', () => {
 
 describe('panoramaPath', () => {
   const view = { lat: 45.93391234, lon: 6.837812, azimuth: 140.04, fov: 90, distanceKm: 100, height: 2 }
-  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const }
+  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5 }
 
   it('sends the view, a width from the field of view, no imagery for the shaded relief', () => {
     const q = new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1])
@@ -406,6 +406,14 @@ describe('panoramaPath', () => {
     expect(q.get('imageryProvider')).toBe('MapBox-Satellite')
     expect(q.get('textureQuality')).toBe('2')
     expect(q.get('width')).toBe('4000')
+  })
+
+  it('sends high quality and ridge lines only when set, never high quality with a draft', () => {
+    const q = new URLSearchParams(panoramaPath(view, { ...shaded, highQuality: true, ridgeStrength: 0, ridgeSensitivity: 0.85 }, false).split('?')[1])
+    expect(q.get('highQuality')).toBe('true')
+    expect(q.get('ridgeStrength')).toBe('0')
+    expect(q.get('ridgeSensitivity')).toBe('0.85')
+    expect(new URLSearchParams(panoramaPath(view, { ...shaded, highQuality: true }, true).split('?')[1]).get('highQuality')).toBeNull()
   })
 
   it('accepts only image data URLs', () => {

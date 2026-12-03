@@ -22,6 +22,7 @@ import {
   PANORAMA_IMAGERY,
   PANORAMA_LIMITS,
   PANORAMA_LINK_KEYS,
+  PANORAMA_RIDGES,
   panoramaFromQuery,
   panoramaToQuery,
   peakLabel,
@@ -47,7 +48,11 @@ const options = reactive<PanoramaOptions>({
   textured: linked.textured ?? false,
   imageryProvider: linked.imageryProvider ?? PANORAMA_IMAGERY,
   textureQuality: linked.textureQuality ?? 2,
+  highQuality: linked.highQuality ?? false,
+  ridgeStrength: linked.ridgeStrength ?? PANORAMA_RIDGES.strength,
+  ridgeSensitivity: linked.ridgeSensitivity ?? PANORAMA_RIDGES.sensitivity,
 })
+const percent = (f: number) => `${Math.round(f * 100)} %`
 
 // Names from a link are only trusted once the catalog confirms them.
 const catalog = useCatalog()
@@ -366,6 +371,16 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
         <div class="space-y-4">
           <ToggleSwitch v-model="options.textured" label="Imagery" hint="Colour the terrain with satellite imagery instead of the shaded relief" />
           <ImageryFields v-if="options.textured" v-model:provider="options.imageryProvider" v-model:quality="options.textureQuality" />
+          <ToggleSwitch v-model="options.highQuality" label="High quality" hint="Twice the resolution, sharper imagery near the viewpoint. Slower to render." />
+          <div>
+            <label class="field-label" for="pano-ridges">Ridge lines: {{ options.ridgeStrength > 0 ? percent(options.ridgeStrength) : 'off' }}</label>
+            <input id="pano-ridges" v-model.number="options.ridgeStrength" type="range" min="0" max="1" step="0.05" class="w-full accent-[var(--c-accent)]" />
+          </div>
+          <div v-if="options.ridgeStrength > 0">
+            <label class="field-label" for="pano-ridge-detail">Ridge line detail: {{ percent(options.ridgeSensitivity) }}</label>
+            <input id="pano-ridge-detail" v-model.number="options.ridgeSensitivity" type="range" min="0" max="1" step="0.05" class="w-full accent-[var(--c-accent)]" />
+            <p class="mt-1 text-xs text-ink-3">Higher also outlines the spurs and ridges standing out from their own slopes.</p>
+          </div>
         </div>
       </StepBlock>
 
