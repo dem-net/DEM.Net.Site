@@ -129,7 +129,7 @@ describe('azimuth scale', () => {
 
 describe('share link', () => {
   const view = { lat: 45.93391234, lon: 6.83781234, azimuth: 140, fov: 90, distanceKm: 100, height: 2 }
-  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true, buildings: false, buildingsKm: 5 }
+  const options = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true, buildings: false, buildingsKm: 5, seaFloor: false, zFactor: 5, seaOpacity: 0.4 }
 
   it('writes only what differs from the defaults', () => {
     expect(panoramaToQuery(view, options)).toEqual({ vp: '45.93391,6.83781', az: '140' })
@@ -161,6 +161,16 @@ describe('share link', () => {
     expect(q.compact).toBe('1')
     expect(panoramaFromQuery(q).fullExtent).toBe(false)
     expect(panoramaFromQuery({ compact: 'yes' }).fullExtent).toBeUndefined()
+  })
+
+  it('carries the sea floor, its exaggeration and sea opacity; no imagery nor buildings with it', () => {
+    expect(panoramaToQuery(view, { ...options, zFactor: 8 }).z).toBeUndefined()
+    expect(panoramaToQuery(view, { ...options, seaFloor: true, textured: true, buildings: true })).toEqual({ vp: '45.93391,6.83781', az: '140', sea: '1' })
+    const q = panoramaToQuery(view, { ...options, seaFloor: true, zFactor: 12.5, seaOpacity: 0 })
+    expect(q).toMatchObject({ sea: '1', z: '12.5', seaop: '0' })
+    expect(panoramaFromQuery(q)).toMatchObject({ seaFloor: true, zFactor: 12.5, seaOpacity: 0 })
+    expect(panoramaFromQuery({ sea: '1', z: '50', seaop: '2' })).toEqual({ seaFloor: true })
+    expect(panoramaFromQuery({ sea: 'yes', z: '0.5' })).toEqual({})
   })
 
   it('carries the buildings and their distance', () => {

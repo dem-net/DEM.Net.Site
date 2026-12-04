@@ -105,7 +105,7 @@ export async function exportPanorama(r: PanoramaResult, fileName: string, option
   ctx.fillStyle = '#75777d'
   const centre = normalizeAzimuth(r.projection.azimuthStart + (r.width / 2) * r.projection.degreesPerPixel)
   const creditLine = [
-    `${r.observer.latitude.toFixed(5)}, ${r.observer.longitude.toFixed(5)} · ${Math.round(r.observer.groundElevation)} m · looking ${compassName(centre)} (${Math.round(centre)}°)`,
+    `${r.observer.latitude.toFixed(5)}, ${r.observer.longitude.toFixed(5)} · ${r.observer.groundElevation < 0 ? 'sea floor ' : ''}${Math.round(r.observer.groundElevation)} m · looking ${compassName(centre)} (${Math.round(centre)}°)`,
     ...r.attributions.filter((a) => a.subject !== 'Generator').map((a) => a.text),
     'elevationapi.com',
   ].join('  ·  ')
