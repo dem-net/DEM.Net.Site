@@ -340,6 +340,12 @@ export interface PanoramaOptions {
   buildings: boolean
   /** How far buildings are drawn, km (0.5–15). */
   buildingsKm: number
+  /** The sea floor (GEBCO): no imagery, buildings, summits nor towns; the height is above the sea floor. */
+  seaFloor: boolean
+  /** Sea floor only: vertical exaggeration (1–20). */
+  zFactor: number
+  /** Sea floor only: opacity of the sea plane at 0 m, 0 (none) to 1. */
+  seaOpacity: number
 }
 
 export interface PanoramaPeak {

@@ -8,7 +8,8 @@ import type { PanoramaOptions, PanoramaPeak, PanoramaResult, PanoramaView } from
  * Share link keys: vp=lat,lon (the viewpoint, kept in the address bar like ?bbox=), az (azimuth),
  * fov, h (eye height), dist (km), imagery (textured with this imagery), quality (1–3, imagery detail),
  * hq (1: high quality), ridges (ridge line strength, 0–1), ridgesens (ridge line sensitivity, 0–1),
- * compact (1: a compact strip, not down to the valley below).
+ * compact (1: a compact strip, not down to the valley below), bld (1: 3D buildings), bldkm (their distance),
+ * sea (1: the sea floor), z (its vertical exaggeration, 1–20), seaop (its sea opacity, 0–1).
  */
 
 export const PANORAMA_DEFAULTS = { azimuth: 180, fov: 90, distanceKm: 100, height: 2 } as const
@@ -17,6 +18,8 @@ export const PANORAMA_LIMITS = {
   distanceKm: [5, 200],
   height: [0, 500],
   buildingsKm: [0.5, 15],
+  zFactor: [1, 20],
+  seaOpacity: [0, 1],
 } as const
 
 /** How far buildings are drawn by default, km (the API's default). */
@@ -24,6 +27,9 @@ export const PANORAMA_BUILDINGS_KM = 5
 
 /** Ridge lines as the API draws them by default. */
 export const PANORAMA_RIDGES = { strength: 0.5, sensitivity: 0.5 } as const
+
+/** Sea floor view: the dataset (sent as `dataset`), and the defaults of its options. */
+export const PANORAMA_SEA = { dataset: 'GEBCO_2026', zFactor: 5, seaOpacity: 0.4 } as const
 
 /** Satellite imagery without labels reads best on a panorama. */
 export const PANORAMA_IMAGERY = 'MapBox-Satellite'
@@ -175,7 +181,7 @@ const NAME = /^[\w .()-]{1,100}$/
 const round = (n: number, digits: number) => +n.toFixed(digits)
 
 /** Keys applied once then removed from the address bar (vp and az stay). */
-export const PANORAMA_LINK_KEYS = ['fov', 'h', 'dist', 'imagery', 'quality', 'hq', 'ridges', 'ridgesens', 'compact', 'bld', 'bldkm'] as const
+export const PANORAMA_LINK_KEYS = ['fov', 'h', 'dist', 'imagery', 'quality', 'hq', 'ridges', 'ridgesens', 'compact', 'bld', 'bldkm', 'sea', 'z', 'seaop'] as const
 
 export function viewpointToParam(lat: number, lon: number): string {
   return `${round(lat, 5)},${round(lon, 5)}`
@@ -196,7 +202,11 @@ export function panoramaToQuery(v: PanoramaView, o: PanoramaOptions): Query {
   if (v.fov !== d.fov) q.fov = String(round(v.fov, 1))
   if (v.height !== d.height) q.h = String(round(v.height, 1))
   if (v.distanceKm !== d.distanceKm) q.dist = String(round(v.distanceKm, 1))
-  if (o.textured) {
+  if (o.seaFloor) {
+    q.sea = '1'
+    if (o.zFactor !== PANORAMA_SEA.zFactor) q.z = String(round(o.zFactor, 1))
+    if (o.seaOpacity !== PANORAMA_SEA.seaOpacity) q.seaop = String(round(o.seaOpacity, 2))
+  } else if (o.textured) {
     q.imagery = o.imageryProvider
     if (o.textureQuality !== 2) q.quality = String(o.textureQuality)
   }
@@ -204,7 +214,7 @@ export function panoramaToQuery(v: PanoramaView, o: PanoramaOptions): Query {
   if (o.ridgeStrength !== PANORAMA_RIDGES.strength) q.ridges = String(round(o.ridgeStrength, 2))
   if (o.ridgeSensitivity !== PANORAMA_RIDGES.sensitivity) q.ridgesens = String(round(o.ridgeSensitivity, 2))
   if (!o.fullExtent) q.compact = '1'
-  if (o.buildings) {
+  if (o.buildings && !o.seaFloor) {
     q.bld = '1'
     if (o.buildingsKm !== PANORAMA_BUILDINGS_KM) q.bldkm = String(round(o.buildingsKm, 1))
   }
@@ -242,5 +252,10 @@ export function panoramaFromQuery(q: LocationQuery): Partial<PanoramaView> & Par
   if (first(q, 'bld') === '1') out.buildings = true
   const buildingsKm = Number(first(q, 'bldkm'))
   if (first(q, 'bldkm') && inRange(buildingsKm, PANORAMA_LIMITS.buildingsKm)) out.buildingsKm = buildingsKm
+  if (first(q, 'sea') === '1') out.seaFloor = true
+  const z = Number(first(q, 'z'))
+  if (first(q, 'z') && inRange(z, PANORAMA_LIMITS.zFactor)) out.zFactor = z
+  const seaOpacity = Number(first(q, 'seaop'))
+  if (first(q, 'seaop') && inRange(seaOpacity, PANORAMA_LIMITS.seaOpacity)) out.seaOpacity = seaOpacity
   return out
 }

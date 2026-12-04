@@ -1,6 +1,6 @@
 import { GENERATION_KINDS } from './types'
 import { viewerFromApi, viewerToApi } from './viewerSettings'
-import { PANORAMA_BUILDINGS_KM, PANORAMA_RIDGES } from '@/composables/panorama'
+import { PANORAMA_BUILDINGS_KM, PANORAMA_RIDGES, PANORAMA_SEA } from '@/composables/panorama'
 import type {
   AssetInfo,
   Attribution,
@@ -343,14 +343,17 @@ export function panoramaPath(v: PanoramaView, o: PanoramaOptions, draft: boolean
     height: r(v.height, 1),
     width: panoramaWidth(v.fov),
     draft: draft || null,
-    imageryProvider: o.textured ? o.imageryProvider : null,
-    textureQuality: o.textured ? o.textureQuality : null,
+    imageryProvider: o.textured && !o.seaFloor ? o.imageryProvider : null,
+    textureQuality: o.textured && !o.seaFloor ? o.textureQuality : null,
     highQuality: (!draft && o.highQuality) || null,
     ridgeStrength: o.ridgeStrength !== PANORAMA_RIDGES.strength ? r(o.ridgeStrength, 2) : null,
     ridgeSensitivity: o.ridgeSensitivity !== PANORAMA_RIDGES.sensitivity ? r(o.ridgeSensitivity, 2) : null,
     fullExtent: o.fullExtent ? null : false,
-    buildings: o.buildings || null,
-    buildingsDistance: o.buildings && o.buildingsKm !== PANORAMA_BUILDINGS_KM ? r(o.buildingsKm, 1) : null,
+    buildings: (o.buildings && !o.seaFloor) || null,
+    buildingsDistance: o.buildings && !o.seaFloor && o.buildingsKm !== PANORAMA_BUILDINGS_KM ? r(o.buildingsKm, 1) : null,
+    dataset: o.seaFloor ? PANORAMA_SEA.dataset : null,
+    zFactor: o.seaFloor ? r(o.zFactor, 1) : null,
+    sea: o.seaFloor && o.seaOpacity > 0 ? r(o.seaOpacity, 2) : null,
   })}`
 }
 

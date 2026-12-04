@@ -22,6 +22,7 @@ export const releaseNotes: ReleaseNotes[] = [
           'Panorama: a High quality option renders twice the resolution with sharper imagery near the viewpoint, and the ridge lines can be made darker, lighter or more detailed (outlining the spurs standing out from their slopes).',
           'Panorama: the view reaches down into the valley below the viewpoint (Show the valley below, on by default), instead of stopping a little under the skyline.',
           'Panorama: 3D buildings near the viewpoint (up to 15 km away), with their heights and roofs.',
+          'Panorama: Sea floor (GEBCO) shows the view under the sea, with an adjustable vertical exaggeration and a translucent sea surface whose opacity you choose.',
         ],
       },
       {
@@ -31,6 +32,7 @@ export const releaseNotes: ReleaseNotes[] = [
           'api/panorama: highQuality (twice the resolution, finer imagery near the viewpoint), ridgeStrength and ridgeSensitivity.',
           'api/panorama: fullExtent (default true) frames the view down to the lowest terrain in sight, such as a valley below the viewpoint.',
           'api/panorama: buildings and buildingsDistance (km, default 5) draw the 3D buildings near the viewpoint (OpenStreetMap or Overture footprints, heights and roofs).',
+          'api/panorama: dataset=GEBCO_2026 renders the sea floor, with zFactor (vertical exaggeration, 1 to 20) and sea (opacity of the sea plane at 0 m, 0 to 1).',
         ],
       },
       {
@@ -40,6 +42,7 @@ export const releaseNotes: ReleaseNotes[] = [
           'Panoramas: high quality renders (twice the resolution, bilinear imagery up to zoom 19 in the foreground), adjustable ridge line strength and sensitivity.',
           'Panoramas: FullVerticalExtent frames the view down to the lowest terrain in sight.',
           'Panoramas: 3D buildings, given as meshes to PanoramaService.RenderAsync, drawn over the terrain and seated on it.',
+          'Panoramas: BathymetryDataSet renders the sea floor straight from the GEBCO GeoTIFF (no tiles written to disk), with VerticalExaggeration and SeaOpacity.',
         ],
       },
     ],

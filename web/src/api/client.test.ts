@@ -393,7 +393,7 @@ describe('gallery', () => {
 
 describe('panoramaPath', () => {
   const view = { lat: 45.93391234, lon: 6.837812, azimuth: 140.04, fov: 90, distanceKm: 100, height: 2 }
-  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true, buildings: false, buildingsKm: 5 }
+  const shaded = { textured: false, imageryProvider: 'MapBox-Satellite', textureQuality: 2 as const, highQuality: false, ridgeStrength: 0.5, ridgeSensitivity: 0.5, fullExtent: true, buildings: false, buildingsKm: 5, seaFloor: false, zFactor: 5, seaOpacity: 0.4 }
 
   it('sends the view, a width from the field of view, no imagery for the shaded relief', () => {
     const q = new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1])
@@ -428,6 +428,18 @@ describe('panoramaPath', () => {
     expect(get({ buildings: true }, 'buildings')).toBe('true')
     expect(get({ buildings: true }, 'buildingsDistance')).toBeNull()
     expect(get({ buildings: true, buildingsKm: 2.5 }, 'buildingsDistance')).toBe('2.5')
+  })
+
+  it('sends the sea floor dataset, exaggeration and sea, without imagery or buildings', () => {
+    const sea = { ...shaded, seaFloor: true, textured: true, buildings: true, buildingsKm: 2.5 }
+    const q = Object.fromEntries(new URLSearchParams(panoramaPath(view, sea, false).split('?')[1]))
+    expect(q).toMatchObject({ dataset: 'GEBCO_2026', zFactor: '5', sea: '0.4' })
+    for (const key of ['imageryProvider', 'textureQuality', 'buildings', 'buildingsDistance']) expect(q[key]).toBeUndefined()
+    // a sea opacity of 0 is the API's default
+    expect(new URLSearchParams(panoramaPath(view, { ...sea, seaOpacity: 0 }, false).split('?')[1]).get('sea')).toBeNull()
+    // none of them on land
+    const land = new URLSearchParams(panoramaPath(view, shaded, false).split('?')[1])
+    for (const key of ['dataset', 'zFactor', 'sea']) expect(land.get(key)).toBeNull()
   })
 
   it('accepts only image data URLs', () => {

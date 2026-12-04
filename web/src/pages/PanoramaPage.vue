@@ -24,6 +24,7 @@ import {
   PANORAMA_LIMITS,
   PANORAMA_LINK_KEYS,
   PANORAMA_RIDGES,
+  PANORAMA_SEA,
   panoramaFromQuery,
   panoramaToQuery,
   peakLabel,
@@ -55,6 +56,9 @@ const options = reactive<PanoramaOptions>({
   fullExtent: linked.fullExtent ?? true,
   buildings: linked.buildings ?? false,
   buildingsKm: linked.buildingsKm ?? PANORAMA_BUILDINGS_KM,
+  seaFloor: linked.seaFloor ?? false,
+  zFactor: linked.zFactor ?? PANORAMA_SEA.zFactor,
+  seaOpacity: linked.seaOpacity ?? PANORAMA_SEA.seaOpacity,
 })
 const percent = (f: number) => `${Math.round(f * 100)} %`
 
@@ -303,7 +307,8 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
         <div v-else class="mb-3 text-sm">
           <p class="tabular-nums">{{ viewpoint.lat.toFixed(5) }}, {{ viewpoint.lon.toFixed(5) }}</p>
           <p v-if="pano.result.value" class="text-xs text-ink-3">
-            Ground {{ Math.round(pano.result.value.observer.groundElevation) }} m · eye {{ Math.round(pano.result.value.observer.eyeElevation) }} m
+            {{ pano.result.value.observer.groundElevation < 0 ? 'Sea floor' : 'Ground' }} {{ Math.round(pano.result.value.observer.groundElevation) }} m · eye
+            {{ Math.round(pano.result.value.observer.eyeElevation) }} m
           </p>
           <p class="mt-1 text-xs text-ink-3">Drag the green dot to move, the white one to turn.</p>
         </div>
@@ -311,7 +316,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
           <Crosshair class="size-3.5" aria-hidden="true" /> Use the map centre
         </button>
         <div class="mt-4">
-          <label class="field-label" for="pano-height">Eye height above the ground: {{ direction.height }} m</label>
+          <label class="field-label" for="pano-height">Eye height above the {{ options.seaFloor ? 'sea floor' : 'ground' }}: {{ direction.height }} m</label>
           <input
             id="pano-height"
             v-model.number="direction.height"
@@ -321,7 +326,8 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
             step="1"
             class="w-full accent-[var(--c-accent)]"
           />
-          <p class="mt-1 text-xs text-ink-3">2 m for a person standing; more for a tower, a summit cross or a drone.</p>
+          <p v-if="options.seaFloor" class="mt-1 text-xs text-ink-3">A diver near the bottom, or a submarine higher up.</p>
+          <p v-else class="mt-1 text-xs text-ink-3">2 m for a person standing; more for a tower, a summit cross or a drone.</p>
         </div>
       </StepBlock>
 
@@ -373,6 +379,40 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
 
       <StepBlock :n="3" title="Appearance">
         <div class="space-y-4">
+          <ToggleSwitch
+            v-model="options.seaFloor"
+            label="Sea floor (GEBCO)"
+            hint="The view under the sea, from the GEBCO bathymetry (about 460 m per cell). No imagery, buildings or names."
+          />
+          <template v-if="options.seaFloor">
+            <div>
+              <label class="field-label" for="pano-zfactor">Vertical exaggeration: ×{{ options.zFactor }}</label>
+              <input
+                id="pano-zfactor"
+                v-model.number="options.zFactor"
+                type="range"
+                :min="PANORAMA_LIMITS.zFactor[0]"
+                :max="PANORAMA_LIMITS.zFactor[1]"
+                step="0.5"
+                class="w-full accent-[var(--c-accent)]"
+              />
+              <p class="mt-1 text-xs text-ink-3">The sea floor is gentle at this scale: exaggeration brings out ridges and canyons.</p>
+            </div>
+            <div>
+              <label class="field-label" for="pano-sea">Sea surface: {{ options.seaOpacity > 0 ? percent(options.seaOpacity) : 'off' }}</label>
+              <input
+                id="pano-sea"
+                v-model.number="options.seaOpacity"
+                type="range"
+                :min="PANORAMA_LIMITS.seaOpacity[0]"
+                :max="PANORAMA_LIMITS.seaOpacity[1]"
+                step="0.05"
+                class="w-full accent-[var(--c-accent)]"
+              />
+              <p class="mt-1 text-xs text-ink-3">A translucent sea at 0 m: the farther through water, the bluer. Off: the sea floor seen as if drained.</p>
+            </div>
+          </template>
+          <template v-else>
           <ToggleSwitch v-model="options.textured" label="Imagery" hint="Colour the terrain with satellite imagery instead of the shaded relief" />
           <ImageryFields v-if="options.textured" v-model:provider="options.imageryProvider" v-model:quality="options.textureQuality" />
           <ToggleSwitch v-model="options.fullExtent" label="Show the valley below" hint="Down to the lowest terrain in sight. Off: a compact strip around the skyline." />
@@ -390,6 +430,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
             />
             <p v-if="pano.result.value?.buildingsAvailable === false" class="mt-1 text-xs text-ink-3">Buildings are not available on this server.</p>
           </div>
+          </template>
           <ToggleSwitch v-model="options.highQuality" label="High quality" hint="Twice the resolution, sharper imagery near the viewpoint. Slower to render." />
           <div>
             <label class="field-label" for="pano-ridges">Ridge lines: {{ options.ridgeStrength > 0 ? percent(options.ridgeStrength) : 'off' }}</label>
@@ -403,7 +444,7 @@ const visibleCount = computed(() => pano.result.value?.peaks.filter((p) => p.vis
         </div>
       </StepBlock>
 
-      <StepBlock v-if="pano.result.value" :n="4" :title="`Summits in sight (${visibleCount})`">
+      <StepBlock v-if="pano.result.value && !options.seaFloor" :n="4" :title="`Summits in sight (${visibleCount})`">
         <p v-if="!pano.result.value.peaksAvailable" class="text-xs text-ink-3">Summit names are not available on this server.</p>
         <p v-else-if="!visibleCount" class="text-xs text-ink-3">No named summit in sight.</p>
         <ul v-else class="-mx-2 max-h-72 overflow-y-auto text-sm">
