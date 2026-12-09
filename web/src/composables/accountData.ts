@@ -46,11 +46,6 @@ export function quotaText(q: Quota): string {
   return q.limit === null ? formatCount(q.used) : `${formatCount(q.used)} of ${formatCount(q.limit)}`
 }
 
-/** "No quota" or "10,000" for a monthly quota. */
-export function limitText(limit: number | null): string {
-  return limit === null ? 'No quota' : formatCount(limit)
-}
-
 const RATE_LIMIT_LABELS: Record<string, string> = {
   point: 'Elevation at a point',
   line: 'Elevation along a line',
@@ -76,6 +71,37 @@ function windowText(seconds: number): string {
 /** "3 per second", "30 per 10 seconds". */
 export function rateLimitText(limit: Pick<RateLimit, 'permitLimit' | 'windowSeconds'>): string {
   return `${formatCount(limit.permitLimit)} per ${windowText(limit.windowSeconds)}`
+}
+
+/** "3/s", "30/10 s", "30/min", "5/h": a rate limit in a table cell. */
+export function shortRateText(limit: Pick<RateLimit, 'permitLimit' | 'windowSeconds'>): string {
+  const s = limit.windowSeconds
+  const per = s === 1 ? 's' : s === 60 ? 'min' : s === 3600 ? 'h' : `${formatCount(Math.round(s * 10) / 10)} s`
+  return `${formatCount(limit.permitLimit)}/${per}`
+}
+
+const ELEVATION_POLICIES = ['point', 'line', 'points', 'intervisibility']
+
+/**
+ * What limits a plan's elevation calls: its monthly quota ("1,000,000/month"), else its rate limits
+ * ("point 3/s", …). "No quota" when an older API sends no rate limits.
+ */
+export function planElevationLimits(p: Pick<AdminPlan, 'monthlyElevation' | 'rateLimits'>): string[] {
+  if (p.monthlyElevation !== null) return [`${formatCount(p.monthlyElevation)}/month`]
+  const limits = p.rateLimits.filter((l) => ELEVATION_POLICIES.includes(l.policy))
+  return limits.length ? limits.map((l) => `${l.policy} ${shortRateText(l)}`) : ['No quota']
+}
+
+/**
+ * What limits a plan's generations: its monthly quota, else the generation throttle and the panorama limit
+ * ("1/5 s", "panorama 30/10 s").
+ */
+export function planGenerationLimits(p: Pick<AdminPlan, 'monthlyGeneration' | 'rateLimits' | 'generationThrottle'>): string[] {
+  if (p.monthlyGeneration !== null) return [`${formatCount(p.monthlyGeneration)}/month`]
+  const lines = p.generationThrottle ? [shortRateText(p.generationThrottle)] : []
+  const panorama = p.rateLimits.find((l) => l.policy === 'panorama')
+  if (panorama) lines.push(`panorama ${shortRateText(panorama)}`)
+  return lines.length ? lines : ['No quota']
 }
 
 /** "1 per 5 seconds, 1 at a time". */

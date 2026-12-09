@@ -4,15 +4,17 @@ import {
   dayRange,
   generationThrottleText,
   lastDays,
-  limitText,
   parseQuotaInput,
   parseStoredSession,
+  planElevationLimits,
+  planGenerationLimits,
   planForm,
   planRequest,
   quotaShare,
   quotaText,
   rateLimitLabel,
   rateLimitText,
+  shortRateText,
   usageSeries,
   usageTotals,
   userChange,
@@ -41,7 +43,6 @@ describe('quotas', () => {
   it('shows the count alone without a quota, and no share', () => {
     expect(quotaShare({ used: 5, limit: null, remaining: null })).toBe(0)
     expect(quotaText({ used: 1234, limit: null, remaining: null })).toBe('1,234')
-    expect(limitText(null)).toBe('No quota')
   })
 
   it('caps the share at 1', () => {
@@ -60,6 +61,32 @@ describe('rate limits', () => {
     expect(rateLimitText({ permitLimit: 5, windowSeconds: 3600 })).toBe('5 per hour')
     expect(rateLimitText({ permitLimit: 1200, windowSeconds: 120 })).toBe('1,200 per 2 minutes')
     expect(generationThrottleText({ permitLimit: 1, windowSeconds: 5, concurrency: 1 })).toBe('1 per 5 seconds, 1 at a time')
+  })
+
+  it('fits a table cell', () => {
+    expect(shortRateText({ permitLimit: 3, windowSeconds: 1 })).toBe('3/s')
+    expect(shortRateText({ permitLimit: 30, windowSeconds: 10 })).toBe('30/10 s')
+    expect(shortRateText({ permitLimit: 30, windowSeconds: 60 })).toBe('30/min')
+    expect(shortRateText({ permitLimit: 5, windowSeconds: 3600 })).toBe('5/h')
+  })
+
+  it('shows a plan by its quotas, else by its rate limits', () => {
+    const rateLimits = [
+      { policy: 'point', permitLimit: 3, windowSeconds: 1 },
+      { policy: 'line', permitLimit: 1, windowSeconds: 1 },
+      { policy: 'model', permitLimit: 5, windowSeconds: 1 },
+      { policy: 'panorama', permitLimit: 30, windowSeconds: 10 },
+    ]
+    const free = { monthlyElevation: null, monthlyGeneration: null, rateLimits, generationThrottle: { permitLimit: 1, windowSeconds: 5, concurrency: 1 } }
+    expect(planElevationLimits(free)).toEqual(['point 3/s', 'line 1/s'])
+    expect(planGenerationLimits(free)).toEqual(['1/5 s', 'panorama 30/10 s'])
+    const pro = { ...free, monthlyElevation: 1000000, monthlyGeneration: 5000 }
+    expect(planElevationLimits(pro)).toEqual(['1,000,000/month'])
+    expect(planGenerationLimits(pro)).toEqual(['5,000/month'])
+    // An older API sends no limits
+    const old = { monthlyElevation: null, monthlyGeneration: null, rateLimits: [], generationThrottle: null }
+    expect(planElevationLimits(old)).toEqual(['No quota'])
+    expect(planGenerationLimits(old)).toEqual(['No quota'])
   })
 
   it('names the policies, and shows unknown ones as is', () => {
