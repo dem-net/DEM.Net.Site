@@ -5,7 +5,16 @@ import { Check, Copy, KeyRound, LayoutDashboard, LoaderCircle, LogOut, Mail, Plu
 import { API_BASE, API_KEY_NAME_MAX, ApiError, account as accountApi, hashParam } from '@/api/client'
 import type { ApiKeyInfo, NewApiKey, Quota } from '@/api/types'
 import { useAccount } from '@/composables/account'
-import { formatCount, formatDateTime, formatDay, quotaShare, quotaText } from '@/composables/accountData'
+import {
+  formatCount,
+  formatDateTime,
+  formatDay,
+  generationThrottleText,
+  quotaShare,
+  quotaText,
+  rateLimitLabel,
+  rateLimitText,
+} from '@/composables/accountData'
 
 /**
  * Registered users: sign-in by emailed link (/account#login=…), the account's plan and this month's use, and its
@@ -185,9 +194,9 @@ const quotas = computed<{ label: string; detail: string; quota: Quota }[]>(() =>
 
 const planQuotas = computed(() => {
   const p = me.value?.plan
-  if (!p || (p.monthlyElevation === null && p.monthlyGeneration === null)) return 'Your plan has no monthly quota.'
-  const q = (n: number | null) => (n === null ? 'unlimited' : formatCount(n))
-  return `Your plan's monthly quotas: ${q(p.monthlyElevation)} elevation calls and ${q(p.monthlyGeneration)} generations.`
+  if (!p || (p.monthlyElevation === null && p.monthlyGeneration === null)) return 'Your plan has no monthly quota, only the rate limits below.'
+  const q = (n: number | null, what: string) => (n === null ? `no quota on ${what}` : `${formatCount(n)} ${what}`)
+  return `Your plan's monthly quotas: ${q(p.monthlyElevation, 'elevation calls')} and ${q(p.monthlyGeneration, 'generations')}.`
 })
 
 const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_…'}" "${API_BASE}/api/elevation?lat=45.8326&lon=6.8652&dataSet=SRTM_GL3"`)
@@ -258,7 +267,6 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
         <p class="mt-3 text-sm text-ink-2">
           Plan: <span class="font-medium text-ink">{{ me.plan.name }}</span>
           <span v-if="me.planUntil"> until {{ formatDay(me.planUntil) }}, then Free</span>
-          <span v-if="me.plan.rateMultiplier !== 1"> · {{ me.plan.rateMultiplier }}× the per-second limits</span>
         </p>
 
         <h2 class="mt-6 text-sm font-semibold">This month</h2>
@@ -289,6 +297,24 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
           Counts start again on {{ formatDay(me.usage.resetsAt) }} (UTC) and are updated every few seconds. {{ planQuotas }}
           While you are signed in, the tools of this site use your plan too.
         </p>
+
+        <template v-if="me.plan.rateLimits.length">
+          <h2 class="mt-6 text-sm font-semibold">Rate limits</h2>
+          <dl class="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
+            <template v-for="l in me.plan.rateLimits" :key="l.policy">
+              <dt class="text-ink-2">{{ rateLimitLabel(l.policy) }}</dt>
+              <dd class="text-right tabular-nums">{{ rateLimitText(l) }}</dd>
+            </template>
+            <template v-if="me.plan.generationThrottle">
+              <dt class="text-ink-2">Model and texture generations</dt>
+              <dd class="text-right tabular-nums">{{ generationThrottleText(me.plan.generationThrottle) }}</dd>
+            </template>
+          </dl>
+          <p class="mt-3 text-xs text-ink-3">
+            Per account, whichever key or browser the calls come from. Past a limit, the API answers 429 with a
+            <code>Retry-After</code> header.
+          </p>
+        </template>
       </section>
 
       <!-- API keys -->

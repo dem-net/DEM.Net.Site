@@ -415,7 +415,7 @@ export interface AccountSession {
   expiresAt: string
 }
 
-/** One monthly quota: `limit` and `remaining` are null when unlimited. */
+/** One monthly quota: `limit` and `remaining` are null without a quota. */
 export interface Quota {
   used: number
   limit: number | null
@@ -438,6 +438,26 @@ export interface AccountPlan {
   monthlyGeneration: number | null
   /** The anonymous per-second limits, multiplied by this. */
   rateMultiplier: number
+  /** The plan's limits on the metered endpoints, multiplier applied (empty from an older API). */
+  rateLimits: RateLimit[]
+  /** The throttle on model and texture generations; null from an older API. */
+  generationThrottle: GenerationThrottle | null
+}
+
+/** `permitLimit` requests per `windowSeconds`, per client. */
+export interface RateLimit {
+  /** point, line, points, intervisibility, model or panorama */
+  policy: string
+  permitLimit: number
+  windowSeconds: number
+}
+
+export interface GenerationThrottle {
+  /** Generations per window */
+  permitLimit: number
+  windowSeconds: number
+  /** Generations and exports running at once */
+  concurrency: number
 }
 
 export interface Account {

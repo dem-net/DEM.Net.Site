@@ -6,7 +6,9 @@ import type {
   AdminUser,
   AdminUserChange,
   DailyUsageRow,
+  GenerationThrottle,
   Quota,
+  RateLimit,
   UsageAudience,
   UsageBucket,
 } from '@/api/types'
@@ -26,7 +28,7 @@ export function parseStoredSession(raw: string | null, now: number): AccountSess
   }
 }
 
-/** Share of the quota used, 0–1 (0 when unlimited). */
+/** Share of the quota used, 0–1 (0 without a quota). */
 export function quotaShare(q: Quota): number {
   if (q.limit === null) return 0
   if (q.limit <= 0) return 1
@@ -39,14 +41,46 @@ export function formatCount(n: number): string {
   return integer.format(n)
 }
 
-/** "1,234 of 10,000" or "1,234 (unlimited)". */
+/** "1,234 of 10,000", or "1,234" without a monthly quota. */
 export function quotaText(q: Quota): string {
-  return q.limit === null ? `${formatCount(q.used)} (unlimited)` : `${formatCount(q.used)} of ${formatCount(q.limit)}`
+  return q.limit === null ? formatCount(q.used) : `${formatCount(q.used)} of ${formatCount(q.limit)}`
 }
 
-/** "Unlimited" or "10,000" for a monthly quota. */
+/** "No quota" or "10,000" for a monthly quota. */
 export function limitText(limit: number | null): string {
-  return limit === null ? 'Unlimited' : formatCount(limit)
+  return limit === null ? 'No quota' : formatCount(limit)
+}
+
+const RATE_LIMIT_LABELS: Record<string, string> = {
+  point: 'Elevation at a point',
+  line: 'Elevation along a line',
+  points: 'Elevation of a list of points',
+  intervisibility: 'Intervisibility',
+  model: 'Model and texture requests',
+  panorama: 'Panoramas',
+}
+
+/** What a rate limit policy covers, for users. */
+export function rateLimitLabel(policy: string): string {
+  return RATE_LIMIT_LABELS[policy] ?? policy
+}
+
+/** "second", "10 seconds", "minute", "5 minutes", "hour", … */
+function windowText(seconds: number): string {
+  const unit = (n: number, name: string) => (n === 1 ? name : `${formatCount(n)} ${name}s`)
+  if (seconds >= 3600 && seconds % 3600 === 0) return unit(seconds / 3600, 'hour')
+  if (seconds >= 60 && seconds % 60 === 0) return unit(seconds / 60, 'minute')
+  return unit(Math.round(seconds * 10) / 10, 'second')
+}
+
+/** "3 per second", "30 per 10 seconds". */
+export function rateLimitText(limit: Pick<RateLimit, 'permitLimit' | 'windowSeconds'>): string {
+  return `${formatCount(limit.permitLimit)} per ${windowText(limit.windowSeconds)}`
+}
+
+/** "1 per 5 seconds, 1 at a time". */
+export function generationThrottleText(t: GenerationThrottle): string {
+  return `${rateLimitText(t)}, ${formatCount(t.concurrency)} at a time`
 }
 
 /** "Jun 2, 2026" (UTC) from an ISO date-time; '—' for null. */
@@ -145,7 +179,7 @@ export function validPlanId(id: string): boolean {
   return /^[a-z0-9-]{1,32}$/.test(id) && id !== 'anonymous'
 }
 
-/** A quota field's text: empty = unlimited (null); otherwise a whole number ≥ 0, or undefined when invalid. */
+/** A quota field's text: empty = no quota (null); otherwise a whole number ≥ 0, or undefined when invalid. */
 export function parseQuotaInput(text: string): number | null | undefined {
   const t = text.trim().replace(/[,\s_]/g, '')
   if (!t) return null
@@ -191,7 +225,7 @@ export function userChange(u: AdminUser, f: UserForm): AdminUserChange | null {
   return Object.keys(change).length ? change : null
 }
 
-/** The plan form: numbers as typed ('' = unlimited, or the server's default). */
+/** The plan form: numbers as typed ('' = no quota, or the server's default). */
 export interface PlanForm {
   id: string
   name: string
@@ -228,7 +262,7 @@ export function planRequest(f: PlanForm): AdminPlanRequest | string {
   if (!name || name.length > 60) return 'Name: 1 to 60 characters.'
   const monthlyElevation = parseQuotaInput(f.monthlyElevation)
   const monthlyGeneration = parseQuotaInput(f.monthlyGeneration)
-  if (monthlyElevation === undefined || monthlyGeneration === undefined) return 'Monthly quotas: a whole number, or empty for unlimited.'
+  if (monthlyElevation === undefined || monthlyGeneration === undefined) return 'Monthly quotas: a whole number, or empty for no quota.'
   const rateMultiplier = Number(f.rateMultiplier)
   if (!(rateMultiplier > 0 && rateMultiplier <= 1000)) return 'Rate multiplier: more than 0, at most 1000.'
   const generationWindowSeconds = parseQuotaInput(f.generationWindowSeconds)

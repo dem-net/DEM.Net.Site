@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { AdminUser, DailyUsageRow } from '@/api/types'
 import {
   dayRange,
+  generationThrottleText,
   lastDays,
+  limitText,
   parseQuotaInput,
   parseStoredSession,
   planForm,
   planRequest,
   quotaShare,
   quotaText,
+  rateLimitLabel,
+  rateLimitText,
   usageSeries,
   usageTotals,
   userChange,
@@ -34,15 +38,33 @@ describe('parseStoredSession', () => {
 })
 
 describe('quotas', () => {
-  it('shows unlimited quotas without a share', () => {
+  it('shows the count alone without a quota, and no share', () => {
     expect(quotaShare({ used: 5, limit: null, remaining: null })).toBe(0)
-    expect(quotaText({ used: 1234, limit: null, remaining: null })).toBe('1,234 (unlimited)')
+    expect(quotaText({ used: 1234, limit: null, remaining: null })).toBe('1,234')
+    expect(limitText(null)).toBe('No quota')
   })
 
   it('caps the share at 1', () => {
     expect(quotaShare({ used: 50, limit: 200, remaining: 150 })).toBe(0.25)
     expect(quotaShare({ used: 300, limit: 200, remaining: 0 })).toBe(1)
     expect(quotaText({ used: 50, limit: 10000, remaining: 9950 })).toBe('50 of 10,000')
+  })
+})
+
+describe('rate limits', () => {
+  it('says the window in words', () => {
+    expect(rateLimitText({ permitLimit: 3, windowSeconds: 1 })).toBe('3 per second')
+    expect(rateLimitText({ permitLimit: 30, windowSeconds: 10 })).toBe('30 per 10 seconds')
+    expect(rateLimitText({ permitLimit: 1, windowSeconds: 0.5 })).toBe('1 per 0.5 seconds')
+    expect(rateLimitText({ permitLimit: 30, windowSeconds: 60 })).toBe('30 per minute')
+    expect(rateLimitText({ permitLimit: 5, windowSeconds: 3600 })).toBe('5 per hour')
+    expect(rateLimitText({ permitLimit: 1200, windowSeconds: 120 })).toBe('1,200 per 2 minutes')
+    expect(generationThrottleText({ permitLimit: 1, windowSeconds: 5, concurrency: 1 })).toBe('1 per 5 seconds, 1 at a time')
+  })
+
+  it('names the policies, and shows unknown ones as is', () => {
+    expect(rateLimitLabel('point')).toBe('Elevation at a point')
+    expect(rateLimitLabel('tiles')).toBe('tiles')
   })
 })
 

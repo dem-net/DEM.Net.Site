@@ -76,11 +76,11 @@ const serverDefault = (n: number | null, unit = '') => (n === null ? 'default' :
       </div>
       <div>
         <label class="field-label" for="plan-elevation">Elevation calls per month</label>
-        <input id="plan-elevation" v-model="form.monthlyElevation" class="input" inputmode="numeric" placeholder="Unlimited" />
+        <input id="plan-elevation" v-model="form.monthlyElevation" class="input" inputmode="numeric" placeholder="No quota" />
       </div>
       <div>
         <label class="field-label" for="plan-generation">Generations per month</label>
-        <input id="plan-generation" v-model="form.monthlyGeneration" class="input" inputmode="numeric" placeholder="Unlimited" />
+        <input id="plan-generation" v-model="form.monthlyGeneration" class="input" inputmode="numeric" placeholder="No quota" />
       </div>
       <div>
         <label class="field-label" for="plan-rate">Rate multiplier</label>
