@@ -55,6 +55,9 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('./pages/GalleryItemPage.vue'),
     meta: { title: 'Gallery' },
   },
+  // Not indexed. Sign-in links from the API open /account#login=… (AccountsOptions.AccountPageUrl).
+  { path: '/account', name: 'account', component: () => import('./pages/AccountPage.vue'), meta: { title: 'Your account' } },
+  { path: '/admin', name: 'admin', component: () => import('./pages/AdminPage.vue'), meta: { title: 'Admin' } },
   { path: '/about', name: 'about', component: () => import('./pages/AboutPage.vue'), meta: { title: 'About' } },
   { path: '/privacy', name: 'privacy', component: () => import('./pages/PrivacyPage.vue'), meta: { title: 'Privacy' } },
   // Registered as the OAuth redirect URI on Sketchfab: the path must not change.

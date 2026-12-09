@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { Heart, Menu, X } from '@lucide/vue'
+import { Heart, Menu, UserRound, X } from '@lucide/vue'
 import BrandIcon from '@/components/BrandIcon.vue'
 import NavMenu from '@/components/NavMenu.vue'
 import NewBadge from '@/components/NewBadge.vue'
 import { socialLinks } from '@/content/links'
 import logo from '@/assets/DEMnet_logo_long.png'
 import { useCatalog } from '@/composables/useCatalog'
+import { useAccount } from '@/composables/account'
 
 const route = useRoute()
 const fullBleed = computed(() => route.meta.fullBleed === true)
@@ -15,6 +16,11 @@ const menuOpen = ref(false)
 watch(() => route.fullPath, () => (menuOpen.value = false))
 
 const { error: catalogError, retry } = useCatalog()
+
+// Signed in from an earlier visit: load the account (its role shows the admin pages; an expired session signs out).
+const account = useAccount()
+if (account.signedIn.value) account.refresh().catch(() => {})
+const accountLabel = computed(() => (account.signedIn.value ? 'Account' : 'Sign in'))
 
 /** `isNew` shows a "New" badge: remove it once the tool is no longer new. */
 const tools: { to: string; label: string; isNew?: boolean }[] = [
@@ -84,6 +90,15 @@ const pages: { to: string; label: string; isNew?: boolean }[] = [
           </a>
         </div>
 
+        <!-- At lg the social links are hidden: the account link takes the right edge. -->
+        <RouterLink
+          to="/account"
+          class="hidden items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap text-ink-2 hover:bg-subtle hover:text-ink lg:ml-auto lg:inline-flex xl:ml-1"
+          active-class="!bg-accent-soft !text-accent font-medium"
+        >
+          <UserRound class="size-4" /> {{ accountLabel }}
+        </RouterLink>
+
         <button
           type="button"
           class="ml-auto rounded-md p-2 text-ink-2 hover:bg-subtle lg:hidden"
@@ -113,6 +128,9 @@ const pages: { to: string; label: string; isNew?: boolean }[] = [
         <RouterLink v-for="l in pages" :key="l.to" :to="l.to" class="flex items-center gap-2 rounded-md px-2 py-2 text-ink-2">
           {{ l.label }}
           <NewBadge v-if="l.isNew" />
+        </RouterLink>
+        <RouterLink to="/account" class="flex items-center gap-2 rounded-md px-2 py-2 text-ink-2">
+          <UserRound class="size-4" /> {{ accountLabel }}
         </RouterLink>
         <div class="mt-2 flex gap-1 border-t border-line pt-3">
           <a

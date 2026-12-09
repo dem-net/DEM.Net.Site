@@ -2,7 +2,23 @@ import { GENERATION_KINDS } from './types'
 import { viewerFromApi, viewerToApi } from './viewerSettings'
 import { PANORAMA_BUILDINGS_KM, PANORAMA_RIDGES, PANORAMA_SEA } from '@/composables/panorama'
 import type {
+  Account,
+  AccountSession,
+  AccountUsage,
+  AdminPlan,
+  AdminPlanRequest,
+  AdminUser,
+  AdminUserChange,
+  AdminUserDetail,
+  AdminUserPage,
+  ApiKeyInfo,
   AssetInfo,
+  AuditEntry,
+  DailyUsageRow,
+  GateImpact,
+  NewApiKey,
+  TopAnonymous,
+  TopUser,
   Attribution,
   BBox,
   Dataset,
@@ -25,6 +41,7 @@ import type {
   PanoramaResult,
   PanoramaView,
   QualityEstimate,
+  Quota,
   SizeEstimate,
   SketchfabExportRequest,
   TextureEstimate,
@@ -58,10 +75,29 @@ async function readError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, message.trim() || `Request failed (${res.status})`)
 }
 
+// ---------- Account session ----------
+// Set by composables/account.ts. When the visitor is signed in, every API call carries the session, so it runs with the
+// account's plan (limits and monthly quotas). A call that already sets Authorization (gallery moderation) keeps its own.
+
+let sessionProvider: () => string | null = () => null
+
+export function setSessionProvider(provider: () => string | null) {
+  sessionProvider = provider
+}
+
+export function withSession(init: RequestInit | undefined): RequestInit | undefined {
+  const session = sessionProvider()
+  if (!session) return init
+  const headers = new Headers(init?.headers)
+  if (headers.has('Authorization')) return init
+  headers.set('Authorization', `Bearer ${session}`)
+  return { ...init, headers }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(API_BASE + path, init)
+    res = await fetch(API_BASE + path, withSession(init))
   } catch {
     throw new ApiError(0, 'Cannot reach the Elevation API. Check your connection and try again.')
   }
@@ -73,7 +109,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 async function send(path: string, init?: RequestInit): Promise<void> {
   let res: Response
   try {
-    res = await fetch(API_BASE + path, init)
+    res = await fetch(API_BASE + path, withSession(init))
   } catch {
     throw new ApiError(0, 'Cannot reach the Elevation API. Check your connection and try again.')
   }
@@ -640,6 +676,166 @@ export const galleryAdmin = {
 
 function bearer(session: string): HeadersInit {
   return { Authorization: `Bearer ${session}` }
+}
+
+// The API leaves null fields out of its JSON: these put them back, so `null` (unlimited, no end, never) is the only
+// "absent" value the pages see.
+
+const orNull = <T>(v: T | null | undefined): T | null => v ?? null
+
+export function toQuota(q: Partial<Quota> | undefined): Quota {
+  return { used: q?.used ?? 0, limit: orNull(q?.limit), remaining: orNull(q?.remaining) }
+}
+
+export function toAccountUsage(u: AccountUsage): AccountUsage {
+  return { resetsAt: u.resetsAt, elevation: toQuota(u.elevation), generation: toQuota(u.generation) }
+}
+
+export function toAccount(a: Account): Account {
+  return {
+    ...a,
+    plan: { ...a.plan, monthlyElevation: orNull(a.plan.monthlyElevation), monthlyGeneration: orNull(a.plan.monthlyGeneration) },
+    planUntil: orNull(a.planUntil),
+    isAdmin: a.isAdmin === true,
+    usage: toAccountUsage(a.usage),
+  }
+}
+
+export function toApiKey(k: ApiKeyInfo): ApiKeyInfo {
+  return { ...k, lastUsedAt: orNull(k.lastUsedAt) }
+}
+
+export function toAdminUser(u: AdminUser): AdminUser {
+  return { ...u, isAdmin: u.isAdmin === true, planUntil: orNull(u.planUntil), lastLoginAt: orNull(u.lastLoginAt) }
+}
+
+export function toAdminPlan(p: AdminPlan): AdminPlan {
+  return {
+    ...p,
+    monthlyElevation: orNull(p.monthlyElevation),
+    monthlyGeneration: orNull(p.monthlyGeneration),
+    generationWindowSeconds: orNull(p.generationWindowSeconds),
+    generationConcurrency: orNull(p.generationConcurrency),
+    paddlePriceId: orNull(p.paddlePriceId),
+    active: p.active === true,
+    users: p.users ?? 0,
+  }
+}
+
+/** Accounts: sign-in by emailed link, the account's plan and usage, its API keys. Answers 503 without the database. */
+export const account = {
+  /** Answers 202 for any well-formed address: the account is created on first sign-in. */
+  requestLink: (email: string) =>
+    send('/api/account/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim() }),
+    }),
+
+  /** Exchanges the token of a sign-in link (usable once) for a session. */
+  signIn: (token: string) =>
+    request<AccountSession>('/api/account/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    }),
+
+  signOut: (session: string) => send('/api/account/session', { method: 'DELETE', headers: bearer(session) }),
+
+  me: async (session: string, signal?: AbortSignal) =>
+    toAccount(await request<Account>('/api/account/me', { headers: bearer(session), signal })),
+
+  keys: async (session: string, signal?: AbortSignal) =>
+    (await request<ApiKeyInfo[]>('/api/account/keys', { headers: bearer(session), signal })).map(toApiKey),
+
+  async createKey(session: string, name: string): Promise<NewApiKey> {
+    const k = await request<NewApiKey>('/api/account/keys', {
+      method: 'POST',
+      headers: { ...bearer(session), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim() }),
+    })
+    return { key: k.key, info: toApiKey(k.info) }
+  },
+
+  revokeKey: (session: string, id: string) =>
+    send(`/api/account/keys/${encodeURIComponent(id)}`, { method: 'DELETE', headers: bearer(session) }),
+
+  /** Deletes the account for good (keys, sessions, usage). The API wants its email address typed again. */
+  deleteAccount: (session: string, confirmEmail: string) =>
+    send('/api/account', {
+      method: 'DELETE',
+      headers: { ...bearer(session), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmEmail: confirmEmail.trim() }),
+    }),
+}
+
+/** The longest API key name the API accepts (characters). */
+export const API_KEY_NAME_MAX = 60
+
+/** The admin dashboard (api/admin): needs an admin's site session. Every change is recorded in the audit log. */
+export const admin = {
+  async users(session: string, q: { q?: string; plan?: string; page?: number; pageSize?: number }, signal?: AbortSignal) {
+    const page = await request<AdminUserPage>(
+      `/api/admin/users?${query({ q: q.q?.trim() || null, plan: q.plan || null, page: q.page, pageSize: q.pageSize })}`,
+      { headers: bearer(session), signal },
+    )
+    return { ...page, items: (page.items ?? []).map(toAdminUser) }
+  },
+
+  async user(session: string, id: string, signal?: AbortSignal): Promise<AdminUserDetail> {
+    const d = await request<AdminUserDetail>(`/api/admin/users/${encodeURIComponent(id)}`, { headers: bearer(session), signal })
+    return { user: toAdminUser(d.user), usage: toAccountUsage(d.usage), keys: (d.keys ?? []).map(toApiKey) }
+  },
+
+  updateUser: async (session: string, id: string, change: AdminUserChange) =>
+    toAdminUser(await request<AdminUser>(`/api/admin/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { ...bearer(session), 'Content-Type': 'application/json' },
+      body: JSON.stringify(change),
+    })),
+
+  revokeKey: (session: string, userId: string, keyId: string) =>
+    send(`/api/admin/users/${encodeURIComponent(userId)}/keys/${encodeURIComponent(keyId)}`, {
+      method: 'DELETE',
+      headers: bearer(session),
+    }),
+
+  plans: async (session: string, signal?: AbortSignal) =>
+    (await request<AdminPlan[]>('/api/admin/plans', { headers: bearer(session), signal })).map(toAdminPlan),
+
+  createPlan: (session: string, plan: AdminPlanRequest) =>
+    request<AdminPlan>('/api/admin/plans', {
+      method: 'POST',
+      headers: { ...bearer(session), 'Content-Type': 'application/json' },
+      body: JSON.stringify(plan),
+    }),
+
+  updatePlan: (session: string, plan: AdminPlanRequest) =>
+    request<AdminPlan>(`/api/admin/plans/${encodeURIComponent(plan.id)}`, {
+      method: 'PUT',
+      headers: { ...bearer(session), 'Content-Type': 'application/json' },
+      body: JSON.stringify(plan),
+    }),
+
+  /** yyyy-mm-dd bounds, both included (UTC); the API defaults to the last 30 days. */
+  dailyUsage: (session: string, from: string, to: string, signal?: AbortSignal) =>
+    request<DailyUsageRow[]>(`/api/admin/usage/daily?${query({ from, to })}`, { headers: bearer(session), signal }),
+
+  topUsers: (session: string, from: string, to: string, signal?: AbortSignal) =>
+    request<TopUser[]>(`/api/admin/usage/top?${query({ from, to, kind: 'users', limit: 20 })}`, { headers: bearer(session), signal }),
+
+  topAnonymous: (session: string, from: string, to: string, signal?: AbortSignal) =>
+    request<TopAnonymous[]>(`/api/admin/usage/top?${query({ from, to, kind: 'anonymous', limit: 20 })}`, {
+      headers: bearer(session),
+      signal,
+    }),
+
+  gateImpact: (session: string, from: string, to: string, signal?: AbortSignal) =>
+    request<GateImpact>(`/api/admin/usage/gate-impact?${query({ from, to })}`, { headers: bearer(session), signal }),
+
+  /** Newest first; pass the last id seen as `before` for the next page. */
+  audit: (session: string, before: number | null, signal?: AbortSignal) =>
+    request<AuditEntry[]>(`/api/admin/audit?${query({ before, limit: 50 })}`, { headers: bearer(session), signal }),
 }
 
 const SKETCHFAB_CLIENT_ID = 'SKa6zTHsHdgbs7RE7oug69QQq9TMDPv8gtqAZUuj'
