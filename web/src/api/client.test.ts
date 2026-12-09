@@ -495,6 +495,8 @@ describe('account answers', () => {
     expect(a.planUntil).toBeNull()
     expect(a.isAdmin).toBe(false)
     expect(a.usage.elevation).toEqual({ used: 6, limit: null, remaining: null })
+    expect(a.plan.rateLimits).toEqual([])
+    expect(a.plan.generationThrottle).toBeNull()
     const p = toAdminPlan({ id: 'free', name: 'Free', rateMultiplier: 1, active: true, users: 3 } as unknown as Parameters<typeof toAdminPlan>[0])
     expect(p).toMatchObject({ monthlyGeneration: null, generationWindowSeconds: null, paddlePriceId: null })
   })

@@ -678,7 +678,7 @@ function bearer(session: string): HeadersInit {
   return { Authorization: `Bearer ${session}` }
 }
 
-// The API leaves null fields out of its JSON: these put them back, so `null` (unlimited, no end, never) is the only
+// The API leaves null fields out of its JSON: these put them back, so `null` (no quota, no end, never) is the only
 // "absent" value the pages see.
 
 const orNull = <T>(v: T | null | undefined): T | null => v ?? null
@@ -694,7 +694,13 @@ export function toAccountUsage(u: AccountUsage): AccountUsage {
 export function toAccount(a: Account): Account {
   return {
     ...a,
-    plan: { ...a.plan, monthlyElevation: orNull(a.plan.monthlyElevation), monthlyGeneration: orNull(a.plan.monthlyGeneration) },
+    plan: {
+      ...a.plan,
+      monthlyElevation: orNull(a.plan.monthlyElevation),
+      monthlyGeneration: orNull(a.plan.monthlyGeneration),
+      rateLimits: a.plan.rateLimits ?? [],
+      generationThrottle: orNull(a.plan.generationThrottle),
+    },
     planUntil: orNull(a.planUntil),
     isAdmin: a.isAdmin === true,
     usage: toAccountUsage(a.usage),
