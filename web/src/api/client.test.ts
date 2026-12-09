@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  setSessionProvider,
+  toAccount,
+  toAdminPlan,
+  withSession,
   panoramaPath,
   toPanoramaResult,
   absoluteUrl,
@@ -455,5 +459,43 @@ describe('panoramaPath', () => {
     const places = [{ name: 'Annecy', kind: 'city' }, { name: 'Passy', kind: 'town' }, { name: 'Hameau', kind: 'village' }]
     const read = toPanoramaResult({ ...r, places } as unknown as PanoramaResult)
     expect(read.places.map((p) => p.name)).toEqual(['Annecy', 'Passy'])
+  })
+})
+
+describe('account session', () => {
+  afterEach(() => setSessionProvider(() => null))
+
+  it('adds the session to API calls while signed in', () => {
+    expect(withSession(undefined)).toBeUndefined()
+    setSessionProvider(() => 'abc')
+    const init = withSession({ method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    const headers = new Headers(init?.headers)
+    expect(headers.get('Authorization')).toBe('Bearer abc')
+    expect(headers.get('Content-Type')).toBe('application/json')
+    expect(init?.method).toBe('POST')
+  })
+
+  it('keeps the Authorization a call sets itself (gallery moderation)', () => {
+    setSessionProvider(() => 'abc')
+    const init = { headers: { Authorization: 'Bearer moderation' } }
+    expect(withSession(init)).toBe(init)
+  })
+})
+
+describe('account answers', () => {
+  it('puts back the null fields the API leaves out', () => {
+    const a = toAccount({
+      id: 'u1',
+      email: 'a@example.org',
+      createdAt: '2026-12-01T00:00:00Z',
+      plan: { id: 'free', name: 'Free', rateMultiplier: 1 },
+      usage: { resetsAt: '2027-01-01T00:00:00Z', elevation: { used: 6 }, generation: { used: 0 } },
+    } as unknown as Parameters<typeof toAccount>[0])
+    expect(a.plan.monthlyElevation).toBeNull()
+    expect(a.planUntil).toBeNull()
+    expect(a.isAdmin).toBe(false)
+    expect(a.usage.elevation).toEqual({ used: 6, limit: null, remaining: null })
+    const p = toAdminPlan({ id: 'free', name: 'Free', rateMultiplier: 1, active: true, users: 3 } as unknown as Parameters<typeof toAdminPlan>[0])
+    expect(p).toMatchObject({ monthlyGeneration: null, generationWindowSeconds: null, paddlePriceId: null })
   })
 })

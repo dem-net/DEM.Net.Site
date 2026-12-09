@@ -11,6 +11,25 @@ export interface ReleaseNotes {
 
 export const releaseNotes: ReleaseNotes[] = [
   {
+    title: 'Week of December 6 – 12, 2026',
+    date: '2026-12-12',
+    layers: [
+      {
+        name: 'Website',
+        items: [
+          'Free accounts, optional: sign in with a link sent by email (no password) to create API keys for your own apps and see how much of the Elevation API you use each month. Every tool keeps working without an account.',
+        ],
+      },
+      {
+        name: 'Elevation API',
+        items: [
+          'API keys: send yours in the X-API-Key header. Answers carry your plan (X-RateLimit-Plan) and, on plans with a monthly quota, X-Quota-Limit, X-Quota-Remaining and X-Quota-Reset.',
+          'The free plan has the same limits as calls without a key.',
+        ],
+      },
+    ],
+  },
+  {
     title: 'Week of November 29 – December 5, 2026',
     date: '2026-12-05',
     layers: [

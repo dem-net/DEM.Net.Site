@@ -405,3 +405,181 @@ export interface PanoramaResult {
   highQuality?: boolean
   attributions: Attribution[]
 }
+
+// ---------- Accounts (api/account) ----------
+
+/** A site session: sent as `Authorization: Bearer <session>`. */
+export interface AccountSession {
+  session: string
+  /** ISO date-time */
+  expiresAt: string
+}
+
+/** One monthly quota: `limit` and `remaining` are null when unlimited. */
+export interface Quota {
+  used: number
+  limit: number | null
+  remaining: number | null
+}
+
+export interface AccountUsage {
+  /** First day of next month, 00:00 UTC (ISO). */
+  resetsAt: string
+  /** point, line, points and intervisibility calls */
+  elevation: Quota
+  /** Model, texture and panorama generations */
+  generation: Quota
+}
+
+export interface AccountPlan {
+  id: string
+  name: string
+  monthlyElevation: number | null
+  monthlyGeneration: number | null
+  /** The anonymous per-second limits, multiplied by this. */
+  rateMultiplier: number
+}
+
+export interface Account {
+  id: string
+  email: string
+  createdAt: string
+  plan: AccountPlan
+  /** When the plan ends and the account is back on Free; null = no end. */
+  planUntil: string | null
+  isAdmin: boolean
+  usage: AccountUsage
+}
+
+export interface ApiKeyInfo {
+  id: string
+  name: string
+  /** The key's first characters, to tell keys apart. */
+  prefix: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+export interface NewApiKey {
+  /** Shown once: the API never returns it again. */
+  key: string
+  info: ApiKeyInfo
+}
+
+// ---------- Admin dashboard (api/admin) ----------
+
+export type AccountStatus = 'active' | 'suspended'
+
+export interface AdminUser {
+  id: string
+  email: string
+  status: AccountStatus
+  isAdmin: boolean
+  /** The plan in force (free once planUntil has passed). */
+  planId: string
+  planName: string
+  planUntil: string | null
+  createdAt: string
+  lastLoginAt: string | null
+  activeKeys: number
+}
+
+export interface AdminUserPage {
+  total: number
+  page: number
+  pageSize: number
+  items: AdminUser[]
+}
+
+export interface AdminUserDetail {
+  user: AdminUser
+  usage: AccountUsage
+  keys: ApiKeyInfo[]
+}
+
+/** Only the fields to change; planUntil goes with planId. */
+export interface AdminUserChange {
+  planId?: string
+  planUntil?: string | null
+  status?: AccountStatus
+  isAdmin?: boolean
+}
+
+export interface AdminPlan {
+  id: string
+  name: string
+  monthlyElevation: number | null
+  monthlyGeneration: number | null
+  rateMultiplier: number
+  /** null = the server's default */
+  generationWindowSeconds: number | null
+  generationConcurrency: number | null
+  paddlePriceId: string | null
+  active: boolean
+  /** Users whose stored plan this is */
+  users: number
+}
+
+export type AdminPlanRequest = Omit<AdminPlan, 'paddlePriceId' | 'users'>
+
+/** registered: signed-in accounts and keys; site: anonymous calls from the site; other: anonymous calls from elsewhere. */
+export type UsageAudience = 'registered' | 'site' | 'other'
+export type UsageBucket = 'elevation' | 'generation'
+
+export interface DailyUsageRow {
+  /** yyyy-mm-dd (UTC) */
+  day: string
+  bucket: UsageBucket
+  audience: UsageAudience
+  requests: number
+  rejectedRate: number
+  rejectedQuota: number
+  rejectedAuth: number
+  clients: number
+}
+
+export interface TopUser {
+  userId: string
+  email: string
+  planId: string
+  elevation: number
+  generation: number
+  rejected: number
+}
+
+/** An anonymous client, as a pseudonym (never its IP address). */
+export interface TopAnonymous {
+  clientKey: string
+  fromSite: boolean
+  fromElsewhere: boolean
+  elevation: number
+  generation: number
+  rejected: number
+  days: number
+}
+
+export interface GateImpactDay {
+  day: string
+  clients: number
+  requests: number
+  refused: number
+}
+
+/** Anonymous clients calling from outside the site: the ones Accounts:RequireKeyAfter will refuse. */
+export interface GateImpact {
+  clients: number
+  requests: number
+  refused: number
+  days: GateImpactDay[]
+}
+
+export interface AuditEntry {
+  id: number
+  at: string
+  adminId: string
+  adminEmail: string | null
+  action: string
+  target: string
+  /** JSON text of the request */
+  details: string
+}

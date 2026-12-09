@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Inbox, LoaderCircle, LogOut, Mail, RefreshCw } from '@lucide/vue'
+import { LoaderCircle, LogOut, Mail } from '@lucide/vue'
 import { ApiError, galleryAdmin, hashParam } from '@/api/client'
-import type { GalleryItem } from '@/api/types'
-import GalleryReviewItem from '@/components/GalleryReviewItem.vue'
+import GalleryReviewList from '@/components/GalleryReviewList.vue'
 import { useGalleryAdmin } from '@/composables/gallery'
 
 /**
  * Moderation of the gallery, for the site owner. Sign-in: the API emails a one-time link to the configured admin
- * address (/gallery/admin#login=…), exchanged here for a session kept in memory only.
+ * address (/gallery/admin#login=…), exchanged here for a session kept in memory only. An admin signed in with their
+ * account (/account) is signed in here too, and has the same list in the admin dashboard.
  */
 const route = useRoute()
 const router = useRouter()
@@ -20,12 +20,6 @@ const requesting = ref(false)
 const linkSent = ref(false)
 const signingIn = ref(false)
 const error = ref<string | null>(null)
-
-const pending = shallowRef<GalleryItem[]>([])
-const loading = ref(false)
-const loaded = ref(false)
-const reviewed = ref(0)
-let abort: AbortController | undefined
 
 async function requestLink() {
   if (!email.value.trim()) return
@@ -47,32 +41,8 @@ async function requestLink() {
   }
 }
 
-async function loadPending() {
-  abort?.abort()
-  abort = new AbortController()
-  const signal = abort.signal
-  loading.value = true
-  error.value = null
-  try {
-    pending.value = await admin.call((s) => galleryAdmin.pending(s, signal))
-    loaded.value = true
-  } catch (e) {
-    if (!signal.aborted) error.value = (e as Error).message
-  } finally {
-    if (!signal.aborted) loading.value = false
-  }
-}
-
-function onDone(id: string) {
-  pending.value = pending.value.filter((i) => i.id !== id)
-  reviewed.value++
-}
-
 async function signOut() {
-  abort?.abort()
   await admin.signOut()
-  pending.value = []
-  loaded.value = false
   linkSent.value = false
 }
 
@@ -95,23 +65,9 @@ async function signInWithLink(hash: string) {
   } finally {
     signingIn.value = false
   }
-  if (admin.signedIn.value) loadPending()
 }
 
 watch(() => route.hash, signInWithLink, { immediate: true })
-onMounted(() => {
-  if (admin.signedIn.value && !hashParam(route.hash, 'login')) loadPending()
-})
-
-// A call that finds the session expired signs out: show the sign-in form again, with the reason.
-watch(admin.signedIn, (signedIn) => {
-  if (!signedIn) {
-    pending.value = []
-    loaded.value = false
-  }
-})
-
-onBeforeUnmount(() => abort?.abort())
 </script>
 
 <template>
@@ -123,13 +79,14 @@ onBeforeUnmount(() => abort?.abort())
           Submissions to the <RouterLink to="/gallery" class="text-accent hover:underline">gallery</RouterLink> wait here until
           you approve them.
         </p>
+        <p v-if="admin.viaAccount.value" class="mt-1 text-sm text-ink-3">
+          Signed in with your admin account. Gallery review is also a tab of the
+          <RouterLink to="/admin" class="text-accent hover:underline">admin dashboard</RouterLink>.
+        </p>
       </div>
-      <template v-if="admin.signedIn.value">
-        <button type="button" class="btn btn-secondary" :disabled="loading" @click="loadPending">
-          <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> Refresh
-        </button>
-        <button type="button" class="btn btn-secondary" @click="signOut"><LogOut class="size-4" /> Sign out</button>
-      </template>
+      <button v-if="admin.signedIn.value && !admin.viaAccount.value" type="button" class="btn btn-secondary" @click="signOut">
+        <LogOut class="size-4" /> Sign out
+      </button>
     </div>
 
     <div v-if="error" role="alert" class="mt-6 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">{{ error }}</div>
@@ -156,23 +113,14 @@ onBeforeUnmount(() => abort?.abort())
         <button type="submit" class="btn btn-primary" :disabled="requesting || !email.trim()">
           <LoaderCircle v-if="requesting" class="size-4 animate-spin" /><Mail v-else class="size-4" /> Email me a sign-in link
         </button>
-        <p class="text-xs text-ink-3">You stay signed in until you close or reload this page.</p>
+        <p class="text-xs text-ink-3">
+          You stay signed in until you close or reload this page. Or
+          <RouterLink to="/account" class="text-accent hover:underline">sign in with your admin account</RouterLink>.
+        </p>
       </form>
     </section>
 
-    <!-- Review -->
-    <section v-else class="mt-8">
-      <p v-if="loaded" class="mb-4 text-sm text-ink-3" role="status">
-        {{ pending.length ? `${pending.length} waiting for review, oldest first.` : 'Nothing waiting for review.' }}
-        <span v-if="reviewed"> {{ reviewed }} reviewed in this session.</span>
-      </p>
-      <div v-if="loading && !loaded" class="flex items-center gap-2 text-ink-3"><LoaderCircle class="size-5 animate-spin" /> Loading…</div>
-      <div v-else-if="loaded && !pending.length" class="rounded-xl border border-dashed border-line p-10 text-center">
-        <Inbox class="mx-auto size-8 text-ink-3" />
-      </div>
-      <div class="space-y-4">
-        <GalleryReviewItem v-for="item in pending" :key="item.id" :item="item" @done="onDone" />
-      </div>
-    </section>
+    <!-- Review: the session may have expired and been cleared meanwhile (the list's calls then fail with 401). -->
+    <GalleryReviewList v-else class="mt-8" />
   </div>
 </template>

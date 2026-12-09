@@ -12,7 +12,8 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
     <section>
       <h1 class="text-3xl font-semibold tracking-tight">Privacy</h1>
       <p class="mt-4 text-ink-2">
-        This site uses no advertising, no tracking cookies and no user accounts. Here is what it measures, stores and sends.
+        This site uses no advertising and no tracking cookies. Accounts are optional: every tool works without one. Here is what it
+        measures, stores and sends.
       </p>
     </section>
 
@@ -43,7 +44,25 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
       <p class="mt-3 text-ink-2">
         Nothing that identifies you. The map style you choose, the width of the side panel and the height of the panorama are kept in your browser's local
         storage so they stay as you left them. While you publish a model on Sketchfab, a one-time sign-in check is kept for that tab
-        and deleted when you come back.
+        and deleted when you come back. Only if you sign in to an account, your session (a random token and the date it ends) is
+        kept in local storage, so you stay signed in for 30 days at most; signing out deletes it.
+      </p>
+    </section>
+
+    <section id="account">
+      <h2 class="text-xl font-semibold">Accounts and API usage</h2>
+      <p class="mt-3 text-ink-2">
+        If you create an <RouterLink to="/account" class="text-accent hover:underline">account</RouterLink>, the Elevation API stores
+        your email address, when you joined and last signed in, your plan, and for each API key its name, its first characters and
+        when it was last used. Keys, sessions and sign-in links are stored only in a non-reversible form. The API counts the calls
+        made with your account, per month for your plan's quotas and per day (calls served and refused) for the site owner's
+        statistics. Your email address is only used to send you sign-in links, through the Mailgun email service. You can delete your
+        account at any time from its page: all of the above is deleted with it.
+      </p>
+      <p class="mt-3 text-ink-2">
+        Without an account, the API also counts calls per day, under a pseudonym computed with a secret key from the IP address (for
+        IPv6, from its network part), and whether they came from this site. The IP address itself is not stored, and these counts are deleted
+        after 90 days.
       </p>
     </section>
 
