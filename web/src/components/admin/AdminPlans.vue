@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { LoaderCircle, Pencil, Plus, Save, X } from '@lucide/vue'
 import { ApiError, admin } from '@/api/client'
 import type { AdminPlan } from '@/api/types'
 import { useAccount } from '@/composables/account'
-import { formatCount, limitText, planForm, planRequest, type PlanForm } from '@/composables/accountData'
+import { formatCount, planElevationLimits, planForm, planGenerationLimits, planRequest, type PlanForm } from '@/composables/accountData'
 
 /**
  * The plans and their limits. Changes reach the plan's users within a minute. Plans are never deleted: an inactive
@@ -46,15 +46,44 @@ async function save() {
   }
 }
 
-const serverDefault = (n: number | null, unit = '') => (n === null ? 'default' : `${n}${unit}`)
+/** The plan's own value, else the server's in effect, marked default (just "default" from an older API). */
+function effective(own: number | null, inEffect: number | undefined, unit = ''): { text: string; isDefault: boolean } {
+  if (own !== null) return { text: `${own}${unit}`, isDefault: false }
+  return inEffect === undefined ? { text: 'default', isDefault: false } : { text: `${inEffect}${unit}`, isDefault: true }
+}
+
+/** "Default (5)": the server's value, read off a plan that uses it ("Default" when none does). */
+function defaultPlaceholder(pick: (p: AdminPlan) => { own: number | null; inEffect: number | undefined }): string {
+  for (const p of props.plans) {
+    const { own, inEffect } = pick(p)
+    if (own === null && inEffect !== undefined) return `Default (${inEffect})`
+  }
+  return 'Default'
+}
+const windowPlaceholder = computed(() =>
+  defaultPlaceholder((p) => ({ own: p.generationWindowSeconds, inEffect: p.generationThrottle?.windowSeconds })),
+)
+const concurrencyPlaceholder = computed(() =>
+  defaultPlaceholder((p) => ({ own: p.generationConcurrency, inEffect: p.generationThrottle?.concurrency })),
+)
+
+const rows = computed(() =>
+  props.plans.map((p) => ({
+    plan: p,
+    elevation: planElevationLimits(p),
+    generation: planGenerationLimits(p),
+    window: effective(p.generationWindowSeconds, p.generationThrottle?.windowSeconds, ' s'),
+    concurrency: effective(p.generationConcurrency, p.generationThrottle?.concurrency),
+  })),
+)
 </script>
 
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center gap-3">
       <p class="min-w-0 flex-1 text-sm text-ink-2">
-        Limits per plan. The per-second limits are the anonymous ones times the multiplier; empty generation settings use the
-        server's defaults. Users get changes within a minute.
+        Limits per plan: its monthly quotas, else the rate limits in effect (the server's, times the multiplier). Empty
+        generation settings use the server's, marked default. Users get changes within a minute.
       </p>
       <button type="button" class="btn btn-secondary" @click="edit(null)"><Plus class="size-4" /> New plan</button>
     </div>
@@ -89,11 +118,11 @@ const serverDefault = (n: number | null, unit = '') => (n === null ? 'default' :
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="field-label" for="plan-window">Generation window (s)</label>
-          <input id="plan-window" v-model="form.generationWindowSeconds" class="input" inputmode="numeric" placeholder="Default" />
+          <input id="plan-window" v-model="form.generationWindowSeconds" class="input" inputmode="numeric" :placeholder="windowPlaceholder" />
         </div>
         <div>
           <label class="field-label" for="plan-concurrency">Concurrent</label>
-          <input id="plan-concurrency" v-model="form.generationConcurrency" class="input" inputmode="numeric" placeholder="Default" />
+          <input id="plan-concurrency" v-model="form.generationConcurrency" class="input" inputmode="numeric" :placeholder="concurrencyPlaceholder" />
         </div>
       </div>
       <label class="flex items-center gap-2 text-sm sm:col-span-2">
@@ -113,8 +142,8 @@ const serverDefault = (n: number | null, unit = '') => (n === null ? 'default' :
         <thead class="text-left text-xs text-ink-3 uppercase">
           <tr>
             <th class="py-2 pr-4 font-semibold">Plan</th>
-            <th class="py-2 pr-4 text-right font-semibold">Elevation / month</th>
-            <th class="py-2 pr-4 text-right font-semibold">Generations / month</th>
+            <th class="py-2 pr-4 text-right font-semibold">Elevation</th>
+            <th class="py-2 pr-4 text-right font-semibold">Generations</th>
             <th class="py-2 pr-4 text-right font-semibold">Rate ×</th>
             <th class="py-2 pr-4 text-right font-semibold">Gen. window</th>
             <th class="py-2 pr-4 text-right font-semibold">Concurrent</th>
@@ -122,17 +151,25 @@ const serverDefault = (n: number | null, unit = '') => (n === null ? 'default' :
             <th class="py-2"><span class="sr-only">Edit</span></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-line tabular-nums">
-          <tr v-for="p in props.plans" :key="p.id" :class="{ 'text-ink-3': !p.active }">
+        <tbody class="divide-y divide-line align-top tabular-nums">
+          <tr v-for="{ plan: p, elevation, generation, window, concurrency } in rows" :key="p.id" :class="{ 'text-ink-3': !p.active }">
             <td class="py-2 pr-4">
               <span class="font-medium">{{ p.name }}</span> <span class="font-mono text-xs text-ink-3">{{ p.id }}</span>
               <span v-if="!p.active" class="ml-1 text-xs">(inactive)</span>
             </td>
-            <td class="py-2 pr-4 text-right">{{ limitText(p.monthlyElevation) }}</td>
-            <td class="py-2 pr-4 text-right">{{ limitText(p.monthlyGeneration) }}</td>
+            <td class="py-2 pr-4 text-right">
+              <div v-for="line in elevation" :key="line" class="whitespace-nowrap">{{ line }}</div>
+            </td>
+            <td class="py-2 pr-4 text-right">
+              <div v-for="line in generation" :key="line" class="whitespace-nowrap">{{ line }}</div>
+            </td>
             <td class="py-2 pr-4 text-right">{{ p.rateMultiplier }}</td>
-            <td class="py-2 pr-4 text-right">{{ serverDefault(p.generationWindowSeconds, ' s') }}</td>
-            <td class="py-2 pr-4 text-right">{{ serverDefault(p.generationConcurrency) }}</td>
+            <td class="py-2 pr-4 text-right whitespace-nowrap">
+              {{ window.text }}<span v-if="window.isDefault" class="ml-1 text-xs text-ink-3">default</span>
+            </td>
+            <td class="py-2 pr-4 text-right whitespace-nowrap">
+              {{ concurrency.text }}<span v-if="concurrency.isDefault" class="ml-1 text-xs text-ink-3">default</span>
+            </td>
             <td class="py-2 pr-4 text-right">{{ formatCount(p.users) }}</td>
             <td class="py-2 text-right">
               <button v-if="p.id !== 'anonymous'" type="button" class="rounded-md p-1.5 text-ink-3 hover:bg-subtle hover:text-ink" :aria-label="`Edit ${p.name}`" @click="edit(p)">

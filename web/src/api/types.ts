@@ -538,9 +538,13 @@ export interface AdminPlan {
   active: boolean
   /** Users whose stored plan this is */
   users: number
+  /** The limits in effect on the metered endpoints: the server's, times the multiplier (empty from an older API). */
+  rateLimits: RateLimit[]
+  /** The generation throttle in effect: the plan's settings, else the server's; null from an older API. */
+  generationThrottle: GenerationThrottle | null
 }
 
-export type AdminPlanRequest = Omit<AdminPlan, 'paddlePriceId' | 'users'>
+export type AdminPlanRequest = Omit<AdminPlan, 'paddlePriceId' | 'users' | 'rateLimits' | 'generationThrottle'>
 
 /** registered: signed-in accounts and keys; site: anonymous calls from the site; other: anonymous calls from elsewhere. */
 export type UsageAudience = 'registered' | 'site' | 'other'

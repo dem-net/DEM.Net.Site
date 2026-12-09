@@ -724,6 +724,8 @@ export function toAdminPlan(p: AdminPlan): AdminPlan {
     generationConcurrency: orNull(p.generationConcurrency),
     paddlePriceId: orNull(p.paddlePriceId),
     active: p.active === true,
+    rateLimits: p.rateLimits ?? [],
+    generationThrottle: orNull(p.generationThrottle),
     users: p.users ?? 0,
   }
 }

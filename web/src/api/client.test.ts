@@ -498,6 +498,6 @@ describe('account answers', () => {
     expect(a.plan.rateLimits).toEqual([])
     expect(a.plan.generationThrottle).toBeNull()
     const p = toAdminPlan({ id: 'free', name: 'Free', rateMultiplier: 1, active: true, users: 3 } as unknown as Parameters<typeof toAdminPlan>[0])
-    expect(p).toMatchObject({ monthlyGeneration: null, generationWindowSeconds: null, paddlePriceId: null })
+    expect(p).toMatchObject({ monthlyGeneration: null, generationWindowSeconds: null, paddlePriceId: null, rateLimits: [], generationThrottle: null })
   })
 })
