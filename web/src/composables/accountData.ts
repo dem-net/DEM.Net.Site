@@ -9,6 +9,7 @@ import type {
   GenerationThrottle,
   Quota,
   RateLimit,
+  Subscription,
   UsageAudience,
   UsageBucket,
 } from '@/api/types'
@@ -260,6 +261,8 @@ export interface PlanForm {
   rateMultiplier: string
   generationWindowSeconds: string
   generationConcurrency: string
+  /** pri_…; '' = not for sale */
+  paddlePriceId: string
   active: boolean
 }
 
@@ -275,9 +278,20 @@ export function planForm(p: AdminPlan | null): PlanForm {
         rateMultiplier: String(p.rateMultiplier),
         generationWindowSeconds: text(p.generationWindowSeconds),
         generationConcurrency: text(p.generationConcurrency),
+        paddlePriceId: p.paddlePriceId ?? '',
         active: p.active,
       }
-    : { id: '', name: '', monthlyElevation: '', monthlyGeneration: '', rateMultiplier: '1', generationWindowSeconds: '', generationConcurrency: '', active: true }
+    : {
+        id: '',
+        name: '',
+        monthlyElevation: '',
+        monthlyGeneration: '',
+        rateMultiplier: '1',
+        generationWindowSeconds: '',
+        generationConcurrency: '',
+        paddlePriceId: '',
+        active: true,
+      }
 }
 
 /** The request for a plan form, or the first problem found (same rules as the API). */
@@ -297,5 +311,61 @@ export function planRequest(f: PlanForm): AdminPlanRequest | string {
   const generationConcurrency = parseQuotaInput(f.generationConcurrency)
   if (generationConcurrency === undefined || (generationConcurrency !== null && (generationConcurrency < 1 || generationConcurrency > 64)))
     return 'Concurrent generations: 1 to 64, or empty for the server default.'
-  return { id, name, monthlyElevation, monthlyGeneration, rateMultiplier, generationWindowSeconds, generationConcurrency, active: f.active }
+  const paddlePriceId = f.paddlePriceId.trim() || null
+  if (paddlePriceId !== null && (id === 'free' || !/^pri_[a-z0-9]{10,64}$/.test(paddlePriceId)))
+    return 'Paddle price: a price id (pri_…), or empty when the plan is not for sale. Free is never sold.'
+  return {
+    id,
+    name,
+    monthlyElevation,
+    monthlyGeneration,
+    rateMultiplier,
+    generationWindowSeconds,
+    generationConcurrency,
+    paddlePriceId,
+    active: f.active,
+  }
+}
+
+// ---------- Billing ----------
+
+/** "€9.00": an amount in the currency's minor unit (cents), as Paddle sends it. */
+export function formatMoney(amount: number, currency: string): string {
+  try {
+    const f = new Intl.NumberFormat('en', { style: 'currency', currency })
+    return f.format(amount / 10 ** (f.resolvedOptions().maximumFractionDigits ?? 2))
+  } catch {
+    return `${formatCount(amount)} ${currency}`
+  }
+}
+
+/** "month", "3 months", "year". */
+export function billingCycleText(interval: string | null, frequency: number | null): string {
+  if (!interval) return ''
+  const n = frequency ?? 1
+  return n === 1 ? interval : `${n} ${interval}s`
+}
+
+/** "€9.00 per month", or '' when the amount is unknown. */
+export function subscriptionPriceText(s: Pick<Subscription, 'amount' | 'currency' | 'interval' | 'frequency'>): string {
+  if (s.amount === null || !s.currency) return ''
+  const cycle = billingCycleText(s.interval, s.frequency)
+  return cycle ? `${formatMoney(s.amount, s.currency)} per ${cycle}` : formatMoney(s.amount, s.currency)
+}
+
+const SUBSCRIPTION_STATUS: Record<string, string> = {
+  active: 'Active',
+  trialing: 'Trial',
+  past_due: 'Payment due',
+  paused: 'Paused',
+  canceled: 'Canceled',
+}
+
+export function subscriptionStatusText(status: string): string {
+  return SUBSCRIPTION_STATUS[status] ?? status
+}
+
+/** Still billed, or may be again (paused): it must be canceled before the account can be deleted. Same rule as the API. */
+export function subscriptionOngoing(s: Pick<Subscription, 'status' | 'endsAt'> | null): boolean {
+  return !!s && s.status !== 'canceled' && s.endsAt === null
 }

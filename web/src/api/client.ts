@@ -3,6 +3,10 @@ import { viewerFromApi, viewerToApi } from './viewerSettings'
 import { PANORAMA_BUILDINGS_KM, PANORAMA_RIDGES, PANORAMA_SEA } from '@/composables/panorama'
 import type {
   Account,
+  BillingEvent,
+  BillingPlans,
+  BillingSummary,
+  Subscription,
   AccountSession,
   AccountUsage,
   AdminPlan,
@@ -704,6 +708,49 @@ export function toAccount(a: Account): Account {
     planUntil: orNull(a.planUntil),
     isAdmin: a.isAdmin === true,
     usage: toAccountUsage(a.usage),
+    subscription: toSubscription(a.subscription),
+  }
+}
+
+export function toSubscription(s: Subscription | null | undefined): Subscription | null {
+  if (!s) return null
+  return {
+    status: s.status,
+    planId: orNull(s.planId),
+    renewsAt: orNull(s.renewsAt),
+    endsAt: orNull(s.endsAt),
+    amount: orNull(s.amount),
+    currency: orNull(s.currency),
+    interval: orNull(s.interval),
+    frequency: orNull(s.frequency),
+  }
+}
+
+export function toBillingPlans(b: BillingPlans): BillingPlans {
+  return {
+    checkout: b.checkout === true,
+    environment: b.environment === 'production' ? 'production' : 'sandbox',
+    clientToken: orNull(b.clientToken),
+    plans: (b.plans ?? []).map((p) => ({
+      priceId: orNull(p.priceId),
+      plan: {
+        ...p.plan,
+        monthlyElevation: orNull(p.plan.monthlyElevation),
+        monthlyGeneration: orNull(p.plan.monthlyGeneration),
+        rateLimits: p.plan.rateLimits ?? [],
+        generationThrottle: orNull(p.plan.generationThrottle),
+      },
+    })),
+  }
+}
+
+export function toBillingEvent(e: BillingEvent): BillingEvent {
+  return {
+    ...e,
+    processedAt: orNull(e.processedAt),
+    result: orNull(e.result),
+    error: orNull(e.error),
+    subscriptionId: orNull(e.subscriptionId),
   }
 }
 
@@ -768,6 +815,10 @@ export const account = {
   revokeKey: (session: string, id: string) =>
     send(`/api/account/keys/${encodeURIComponent(id)}`, { method: 'DELETE', headers: bearer(session) }),
 
+  /** A short-lived link to Paddle's customer portal (cancel, payment method, invoices); 404 without a subscription. */
+  billingPortal: async (session: string) =>
+    (await request<{ url: string }>('/api/account/billing/portal', { method: 'POST', headers: bearer(session) })).url,
+
   /** Deletes the account for good (keys, sessions, usage). The API wants its email address typed again. */
   deleteAccount: (session: string, confirmEmail: string) =>
     send('/api/account', {
@@ -775,6 +826,11 @@ export const account = {
       headers: { ...bearer(session), 'Content-Type': 'application/json' },
       body: JSON.stringify({ confirmEmail: confirmEmail.trim() }),
     }),
+}
+
+/** Paid plans: Free and the plans for sale, with Paddle.js's settings. Public. */
+export const billing = {
+  plans: async (signal?: AbortSignal) => toBillingPlans(await request<BillingPlans>('/api/billing/plans', { signal })),
 }
 
 /** The longest API key name the API accepts (characters). */
@@ -792,7 +848,12 @@ export const admin = {
 
   async user(session: string, id: string, signal?: AbortSignal): Promise<AdminUserDetail> {
     const d = await request<AdminUserDetail>(`/api/admin/users/${encodeURIComponent(id)}`, { headers: bearer(session), signal })
-    return { user: toAdminUser(d.user), usage: toAccountUsage(d.usage), keys: (d.keys ?? []).map(toApiKey) }
+    return {
+      user: toAdminUser(d.user),
+      usage: toAccountUsage(d.usage),
+      keys: (d.keys ?? []).map(toApiKey),
+      subscription: toSubscription(d.subscription),
+    }
   },
 
   updateUser: async (session: string, id: string, change: AdminUserChange) =>
@@ -840,6 +901,23 @@ export const admin = {
 
   gateImpact: (session: string, from: string, to: string, signal?: AbortSignal) =>
     request<GateImpact>(`/api/admin/usage/gate-impact?${query({ from, to })}`, { headers: bearer(session), signal }),
+
+  billingSummary: async (session: string, signal?: AbortSignal) => {
+    const s = await request<BillingSummary>('/api/admin/billing/summary', { headers: bearer(session), signal })
+    return {
+      subscriptions: (s.subscriptions ?? []).map((c) => ({ ...c, planId: orNull(c.planId) })),
+      monthlyRevenue: s.monthlyRevenue ?? [],
+    }
+  },
+
+  /** Paddle's latest notifications, newest first; only the failed ones with `failed`. */
+  billingEvents: async (session: string, failed: boolean, signal?: AbortSignal) =>
+    (
+      await request<BillingEvent[]>(`/api/admin/billing/events?${query({ failed: failed || null, limit: 100 })}`, {
+        headers: bearer(session),
+        signal,
+      })
+    ).map(toBillingEvent),
 
   /** Newest first; pass the last id seen as `before` for the next page. */
   audit: (session: string, before: number | null, signal?: AbortSignal) =>

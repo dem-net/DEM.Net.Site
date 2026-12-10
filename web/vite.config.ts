@@ -51,8 +51,8 @@ function contentSecurityPolicy(apiBase: string): Plugin {
   const apiWs = `${api.protocol === 'https:' ? 'wss:' : 'ws:'}//${api.host}`
   const csp = [
     "default-src 'self'",
-    "script-src 'self' https://m.elevationapi.com", // analytics script.js
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "script-src 'self' https://m.elevationapi.com https://cdn.paddle.com", // analytics script.js, Paddle.js (account checkout)
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.paddle.com https://sandbox-cdn.paddle.com", // Paddle.js stylesheet (sandbox from sandbox-cdn)
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     `media-src 'self' blob: ${api.origin}`, // gallery turntables: the preview of a capture (blob:) and published clips
@@ -65,9 +65,10 @@ function contentSecurityPolicy(apiBase: string): Plugin {
       'https://tile.opentopomap.org',
       'https://s3.amazonaws.com', // Terrarium elevation tiles
       'https://m.elevationapi.com', // analytics beacons (sendBeacon)
+      'https://*.paddle.com', // Paddle.js: price previews and checkout (production and sandbox)
     ].join(' '),
     "worker-src 'self' blob:",
-    "frame-src 'none'",
+    "frame-src https://buy.paddle.com https://sandbox-buy.paddle.com", // Paddle's checkout overlay, the only frame
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

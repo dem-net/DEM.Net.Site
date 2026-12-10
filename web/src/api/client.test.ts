@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   setSessionProvider,
   toAccount,
+  toBillingPlans,
   toAdminPlan,
   withSession,
   panoramaPath,
@@ -496,6 +497,21 @@ describe('account answers', () => {
     expect(a.isAdmin).toBe(false)
     expect(a.usage.elevation).toEqual({ used: 6, limit: null, remaining: null })
     expect(a.plan.rateLimits).toEqual([])
+    expect(a.subscription).toBeNull()
+    const subscribed = toAccount({ ...a, subscription: { status: 'active', planId: 'pro', amount: 900, currency: 'EUR' } } as unknown as Parameters<typeof toAccount>[0])
+    expect(subscribed.subscription).toEqual({
+      status: 'active',
+      planId: 'pro',
+      renewsAt: null,
+      endsAt: null,
+      amount: 900,
+      currency: 'EUR',
+      interval: null,
+      frequency: null,
+    })
+    const b = toBillingPlans({ checkout: true, environment: 'sandbox', plans: [{ plan: { id: 'free', name: 'Free', rateMultiplier: 1 } }] } as unknown as Parameters<typeof toBillingPlans>[0])
+    expect(b.clientToken).toBeNull()
+    expect(b.plans[0]).toMatchObject({ priceId: null, plan: { monthlyElevation: null, rateLimits: [], generationThrottle: null } })
     expect(a.plan.generationThrottle).toBeNull()
     const p = toAdminPlan({ id: 'free', name: 'Free', rateMultiplier: 1, active: true, users: 3 } as unknown as Parameters<typeof toAdminPlan>[0])
     expect(p).toMatchObject({ monthlyGeneration: null, generationWindowSeconds: null, paddlePriceId: null, rateLimits: [], generationThrottle: null })

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Check, Copy, KeyRound, LayoutDashboard, LoaderCircle, LogOut, Mail, Plus, Trash2 } from '@lucide/vue'
-import { API_BASE, API_KEY_NAME_MAX, ApiError, account as accountApi, hashParam } from '@/api/client'
-import type { ApiKeyInfo, NewApiKey, Quota } from '@/api/types'
+import { Check, Copy, CreditCard, ExternalLink, KeyRound, LayoutDashboard, LoaderCircle, LogOut, Mail, Plus, Sparkles, Trash2 } from '@lucide/vue'
+import { API_BASE, API_KEY_NAME_MAX, ApiError, account as accountApi, billing as billingApi, hashParam } from '@/api/client'
+import type { ApiKeyInfo, BillingPlans, NewApiKey, Quota } from '@/api/types'
 import { useAccount } from '@/composables/account'
 import {
   formatCount,
@@ -14,7 +14,11 @@ import {
   quotaText,
   rateLimitLabel,
   rateLimitText,
+  subscriptionOngoing,
+  subscriptionPriceText,
+  subscriptionStatusText,
 } from '@/composables/accountData'
+import { onPaddleEvent, previewPrices, usePaddle } from '@/composables/paddle'
 
 /**
  * Registered users: sign-in by emailed link (/account#login=…), the account's plan and this month's use, and its
@@ -70,6 +74,7 @@ async function load() {
   error.value = null
   try {
     await acc.refresh(signal)
+    loadBilling(signal)
     keys.value = await acc.call((s) => accountApi.keys(s, signal))
     keysLoaded.value = true
   } catch (e) {
@@ -135,11 +140,130 @@ async function deleteAccount() {
     deleteOpen.value = false
     deleteConfirm.value = ''
   } catch (e) {
-    error.value = unavailable(e)
+    error.value =
+      e instanceof ApiError && e.status === 409 ? 'Cancel your subscription first (Manage subscription), then delete your account.' : unavailable(e)
   } finally {
     deleting.value = false
   }
 }
+
+// ---------- Paid plans (Paddle) ----------
+
+const billingPlans = shallowRef<BillingPlans | null>(null)
+/** Paddle's localized price of each plan for sale, by price id. */
+const prices = ref<Record<string, string>>({})
+const buying = ref<string | null>(null)
+const activating = ref(false)
+const activated = ref<string | null>(null)
+const openingPortal = ref(false)
+
+/** The plans the account can move to: for sale, not its own, and no subscription running. */
+const forSale = computed(() => {
+  const b = billingPlans.value
+  const m = me.value
+  if (!b?.checkout || !b.clientToken || !m || subscriptionOngoing(m.subscription)) return []
+  return b.plans.filter((p) => p.priceId && p.plan.id !== m.plan.id)
+})
+
+/** Paid plans and their prices. Any failure just leaves the offer out: the rest of the page works. */
+async function loadBilling(signal: AbortSignal) {
+  try {
+    const b = await billingApi.plans(signal)
+    billingPlans.value = b
+    const priceIds = b.plans.flatMap((p) => (p.priceId ? [p.priceId] : []))
+    if (b.checkout && b.clientToken && priceIds.length) {
+      prices.value = await previewPrices(await usePaddle(b.environment, b.clientToken), priceIds)
+    }
+  } catch {
+    /* no prices: the plans still show, with the price in the checkout */
+  }
+}
+
+async function upgrade(priceId: string) {
+  const b = billingPlans.value
+  const m = me.value
+  if (!b?.clientToken || !m) return
+  buying.value = priceId
+  error.value = null
+  activated.value = null
+  try {
+    const paddle = await usePaddle(b.environment, b.clientToken)
+    paddle.Checkout.open({
+      items: [{ priceId, quantity: 1 }],
+      customer: { email: m.email },
+      // The API gives the subscription to this account (Paddle's webhook carries it back)
+      customData: { userId: m.id },
+      settings: {
+        displayMode: 'overlay',
+        theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+        allowLogout: false,
+      },
+    })
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    buying.value = null
+  }
+}
+
+/** After a payment, Paddle's webhook sets the plan within seconds: refresh until it shows. */
+async function waitForPlan() {
+  const before = me.value?.plan.id
+  activating.value = true
+  for (let i = 0; i < 30 && activating.value; i++) {
+    await new Promise((r) => setTimeout(r, 2000))
+    try {
+      await acc.refresh()
+    } catch {
+      /* try again */
+    }
+    const m = me.value
+    if (m && subscriptionOngoing(m.subscription) && m.plan.id !== before) {
+      activating.value = false
+      activated.value = m.plan.name
+      return
+    }
+  }
+  if (activating.value) {
+    activating.value = false
+    error.value = 'Your payment went through, but your plan has not changed yet. Reload this page in a minute.'
+  }
+}
+
+const stopPaddleEvents = onPaddleEvent((event) => {
+  if (event.name === 'checkout.completed') waitForPlan()
+})
+onBeforeUnmount(() => {
+  stopPaddleEvents()
+  activating.value = false
+})
+
+/** Paddle's customer portal: cancel, payment method, invoices. */
+async function manageSubscription() {
+  openingPortal.value = true
+  error.value = null
+  try {
+    const url = await acc.call((s) => accountApi.billingPortal(s))
+    window.location.assign(url)
+  } catch (e) {
+    error.value =
+      e instanceof ApiError && e.status === 404 ? 'Managing the subscription is not available at the moment: try again later.' : unavailable(e)
+    openingPortal.value = false
+  }
+}
+
+/** "€9.00 per month · renews on Jan 9, 2027", "ends on …", or what a past-due payment needs. */
+const subscriptionText = computed(() => {
+  const s = me.value?.subscription
+  if (!s) return ''
+  const parts = [subscriptionStatusText(s.status)]
+  const price = subscriptionPriceText(s)
+  if (price) parts.push(price)
+  if (s.endsAt) parts.push(`ends on ${formatDay(s.endsAt)}, then Free`)
+  else if (s.status === 'past_due') parts.push('the last payment failed: update your payment method')
+  else if (s.renewsAt) parts.push(`renews on ${formatDay(s.renewsAt)}`)
+  return parts.join(' · ')
+})
 
 async function createKey() {
   creating.value = true
@@ -268,6 +392,18 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
           Plan: <span class="font-medium text-ink">{{ me.plan.name }}</span>
           <span v-if="me.planUntil"> until {{ formatDay(me.planUntil) }}, then Free</span>
         </p>
+        <div v-if="me.subscription && me.subscription.status !== 'canceled'" class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-2">
+          <span class="flex min-w-0 items-center gap-1.5"><CreditCard class="size-4 shrink-0 text-ink-3" /> {{ subscriptionText }}</span>
+          <button type="button" class="btn btn-secondary" :disabled="openingPortal" @click="manageSubscription">
+            <LoaderCircle v-if="openingPortal" class="size-4 animate-spin" /><ExternalLink v-else class="size-4" /> Manage subscription
+          </button>
+        </div>
+        <p v-if="activating" role="status" class="mt-3 flex items-center gap-2 text-sm text-ink-2">
+          <LoaderCircle class="size-4 animate-spin" /> Payment received: activating your plan…
+        </p>
+        <p v-else-if="activated" role="status" class="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-sm">
+          Thank you! Your plan is now {{ activated }}. Paddle emails you the receipt.
+        </p>
 
         <h2 class="mt-6 text-sm font-semibold">This month</h2>
         <div class="mt-3 space-y-4">
@@ -315,6 +451,39 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
             <code>Retry-After</code> header.
           </p>
         </template>
+      </section>
+
+      <!-- Paid plans -->
+      <section v-if="me && forSale.length && !activating" class="mt-10">
+        <h2 class="text-xl font-semibold">Upgrade</h2>
+        <p class="mt-2 text-sm text-ink-2">
+          Higher limits for your keys and for this site while you are signed in. Billed by Paddle, our reseller; cancel at any time
+          from this page.
+        </p>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div v-for="p in forSale" :key="p.plan.id" class="card flex flex-col p-5">
+            <p class="flex items-baseline justify-between gap-2">
+              <span class="text-lg font-semibold">{{ p.plan.name }}</span>
+              <span v-if="prices[p.priceId!]" class="text-sm tabular-nums text-ink-2">{{ prices[p.priceId!] }}</span>
+            </p>
+            <ul class="mt-3 flex-1 space-y-1 text-sm text-ink-2">
+              <li>
+                {{ p.plan.monthlyElevation === null ? 'No monthly quota on elevation calls' : `${formatCount(p.plan.monthlyElevation)} elevation calls a month` }}
+              </li>
+              <li>
+                {{ p.plan.monthlyGeneration === null ? 'No monthly quota on generations' : `${formatCount(p.plan.monthlyGeneration)} generations a month` }}
+              </li>
+              <li v-for="l in p.plan.rateLimits.filter((r) => r.policy === 'point' || r.policy === 'model')" :key="l.policy">
+                {{ rateLimitLabel(l.policy) }}: {{ rateLimitText(l) }}
+              </li>
+              <li v-if="p.plan.generationThrottle">Generations: {{ generationThrottleText(p.plan.generationThrottle) }}</li>
+            </ul>
+            <button type="button" class="btn btn-primary mt-4" :disabled="buying !== null" @click="upgrade(p.priceId!)">
+              <LoaderCircle v-if="buying === p.priceId" class="size-4 animate-spin" /><Sparkles v-else class="size-4" /> Upgrade to
+              {{ p.plan.name }}
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- API keys -->
@@ -392,7 +561,10 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
           Your API keys stop working at once, and your account, keys and usage counts are deleted for good. The site keeps
           working without an account.
         </p>
-        <button v-if="!deleteOpen" type="button" class="btn btn-secondary mt-4" @click="deleteOpen = true">
+        <p v-if="subscriptionOngoing(me.subscription)" class="mt-2 text-sm text-ink-2">
+          Cancel your subscription first (Manage subscription, above): Paddle would keep billing it.
+        </p>
+        <button v-if="!deleteOpen" type="button" class="btn btn-secondary mt-4" :disabled="subscriptionOngoing(me.subscription)" @click="deleteOpen = true">
           <Trash2 class="size-4" /> Delete my account…
         </button>
         <form v-else class="mt-4 max-w-md space-y-3" @submit.prevent="deleteAccount">
