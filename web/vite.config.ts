@@ -52,7 +52,7 @@ function contentSecurityPolicy(apiBase: string): Plugin {
   const csp = [
     "default-src 'self'",
     "script-src 'self' https://m.elevationapi.com https://cdn.paddle.com", // analytics script.js, Paddle.js (account checkout)
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.paddle.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.paddle.com https://sandbox-cdn.paddle.com", // Paddle.js stylesheet (sandbox from sandbox-cdn)
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     `media-src 'self' blob: ${api.origin}`, // gallery turntables: the preview of a capture (blob:) and published clips
