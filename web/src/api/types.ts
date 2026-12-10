@@ -469,6 +469,43 @@ export interface Account {
   planUntil: string | null
   isAdmin: boolean
   usage: AccountUsage
+  /** The Paddle subscription, current or last; null when the account never subscribed. */
+  subscription: Subscription | null
+}
+
+/** active, trialing, past_due (Paddle is retrying the payment), paused or canceled. */
+export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'paused' | 'canceled'
+
+export interface Subscription {
+  status: SubscriptionStatus | string
+  /** The plan it pays for */
+  planId: string | null
+  /** Next payment (ISO); null once canceled or scheduled to end */
+  renewsAt: string | null
+  /** When a scheduled cancellation takes effect (ISO): the plan stays until then */
+  endsAt: string | null
+  /** Per billing cycle, in the currency's minor unit, before taxes and discounts */
+  amount: number | null
+  currency: string | null
+  /** day, week, month or year */
+  interval: string | null
+  frequency: number | null
+}
+
+/** GET api/billing/plans: Free and the plans for sale, and what Paddle.js needs. */
+export interface BillingPlans {
+  /** Paid plans can be bought */
+  checkout: boolean
+  environment: 'sandbox' | 'production'
+  /** Paddle.js client-side token; null when checkout is false */
+  clientToken: string | null
+  plans: BillingPlan[]
+}
+
+export interface BillingPlan {
+  plan: AccountPlan
+  /** Paddle price of the checkout; null for Free */
+  priceId: string | null
 }
 
 export interface ApiKeyInfo {
@@ -515,6 +552,38 @@ export interface AdminUserDetail {
   user: AdminUser
   usage: AccountUsage
   keys: ApiKeyInfo[]
+  subscription: Subscription | null
+}
+
+/** Subscriptions of one plan and status. */
+export interface SubscriptionCount {
+  planId: string | null
+  status: string
+  count: number
+}
+
+/** Monthly recurring revenue of one currency, in its minor unit (active and past-due subscriptions). */
+export interface MonthlyRevenue {
+  currency: string
+  amount: number
+  subscriptions: number
+}
+
+export interface BillingSummary {
+  subscriptions: SubscriptionCount[]
+  monthlyRevenue: MonthlyRevenue[]
+}
+
+/** One Paddle notification and how it went: processedAt null = failed (Paddle sends it again). */
+export interface BillingEvent {
+  eventId: string
+  eventType: string
+  occurredAt: string
+  receivedAt: string
+  processedAt: string | null
+  result: string | null
+  error: string | null
+  subscriptionId: string | null
 }
 
 /** Only the fields to change; planUntil goes with planId. */
@@ -544,7 +613,7 @@ export interface AdminPlan {
   generationThrottle: GenerationThrottle | null
 }
 
-export type AdminPlanRequest = Omit<AdminPlan, 'paddlePriceId' | 'users' | 'rateLimits' | 'generationThrottle'>
+export type AdminPlanRequest = Omit<AdminPlan, 'users' | 'rateLimits' | 'generationThrottle'>
 
 /** registered: signed-in accounts and keys; site: anonymous calls from the site; other: anonymous calls from elsewhere. */
 export type UsageAudience = 'registered' | 'site' | 'other'

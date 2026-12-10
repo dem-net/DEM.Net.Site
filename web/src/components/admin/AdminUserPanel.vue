@@ -4,7 +4,17 @@ import { KeyRound, LoaderCircle, Save, Trash2, X } from '@lucide/vue'
 import { ApiError, admin } from '@/api/client'
 import type { AdminPlan, AdminUser, AdminUserDetail } from '@/api/types'
 import { useAccount } from '@/composables/account'
-import { formatDateTime, formatDay, quotaText, userChange, userForm, type UserForm } from '@/composables/accountData'
+import {
+  formatDateTime,
+  formatDay,
+  quotaText,
+  subscriptionOngoing,
+  subscriptionPriceText,
+  subscriptionStatusText,
+  userChange,
+  userForm,
+  type UserForm,
+} from '@/composables/accountData'
 
 /** One user: this month's use, keys, and the admin's changes (plan with optional end, status, admin role). */
 const props = defineProps<{ userId: string; plans: AdminPlan[] }>()
@@ -109,7 +119,20 @@ async function revoke(keyId: string) {
           <dt class="text-xs text-ink-3 uppercase">Generations this month</dt>
           <dd class="tabular-nums">{{ quotaText(detail.usage.generation) }}</dd>
         </div>
+        <div v-if="detail.subscription" class="sm:col-span-2">
+          <dt class="text-xs text-ink-3 uppercase">Paddle subscription</dt>
+          <dd>
+            {{ subscriptionStatusText(detail.subscription.status) }}
+            <template v-if="detail.subscription.planId"> · {{ detail.subscription.planId }}</template>
+            <template v-if="subscriptionPriceText(detail.subscription)"> · {{ subscriptionPriceText(detail.subscription) }}</template>
+            <template v-if="detail.subscription.endsAt"> · ends {{ formatDay(detail.subscription.endsAt) }}</template>
+            <template v-else-if="detail.subscription.renewsAt"> · renews {{ formatDay(detail.subscription.renewsAt) }}</template>
+          </dd>
+        </div>
       </dl>
+      <p v-if="subscriptionOngoing(detail.subscription)" class="mt-3 text-xs text-ink-3">
+        The plan follows the Paddle subscription: a change made here is replaced at its next event.
+      </p>
 
       <form class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="save">
         <div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdminUser, DailyUsageRow } from '@/api/types'
 import {
   dayRange,
+  formatMoney,
   generationThrottleText,
   lastDays,
   parseQuotaInput,
@@ -15,6 +16,9 @@ import {
   rateLimitLabel,
   rateLimitText,
   shortRateText,
+  subscriptionOngoing,
+  subscriptionPriceText,
+  subscriptionStatusText,
   usageSeries,
   usageTotals,
   userChange,
@@ -92,6 +96,33 @@ describe('rate limits', () => {
   it('names the policies, and shows unknown ones as is', () => {
     expect(rateLimitLabel('point')).toBe('Elevation at a point')
     expect(rateLimitLabel('tiles')).toBe('tiles')
+  })
+})
+
+describe('billing', () => {
+  it('formats amounts in minor units', () => {
+    expect(formatMoney(900, 'EUR')).toBe('€9.00')
+    expect(formatMoney(123456, 'USD')).toBe('$1,234.56')
+    expect(formatMoney(1500, 'JPY')).toBe('¥1,500')
+    expect(formatMoney(900, 'not a currency')).toBe('900 not a currency')
+  })
+
+  it('says the price and cycle of a subscription', () => {
+    const s = { amount: 900, currency: 'EUR', interval: 'month', frequency: 1 }
+    expect(subscriptionPriceText(s)).toBe('€9.00 per month')
+    expect(subscriptionPriceText({ ...s, interval: 'month', frequency: 3 })).toBe('€9.00 per 3 months')
+    expect(subscriptionPriceText({ ...s, interval: null })).toBe('€9.00')
+    expect(subscriptionPriceText({ ...s, amount: null })).toBe('')
+    expect(subscriptionStatusText('past_due')).toBe('Payment due')
+    expect(subscriptionStatusText('new_status')).toBe('new_status')
+  })
+
+  it('knows when a subscription must be canceled before deleting the account', () => {
+    expect(subscriptionOngoing(null)).toBe(false)
+    expect(subscriptionOngoing({ status: 'active', endsAt: null })).toBe(true)
+    expect(subscriptionOngoing({ status: 'paused', endsAt: null })).toBe(true)
+    expect(subscriptionOngoing({ status: 'active', endsAt: '2027-01-09T00:00:00Z' })).toBe(false)
+    expect(subscriptionOngoing({ status: 'canceled', endsAt: null })).toBe(false)
   })
 })
 
@@ -191,8 +222,12 @@ describe('plans', () => {
       rateMultiplier: 4,
       generationWindowSeconds: null,
       generationConcurrency: null,
+      paddlePriceId: null,
       active: true,
     })
+    expect(planRequest({ ...planForm(null), id: 'pro', name: 'Pro', paddlePriceId: ' pri_01hv8x2abcdef ' })).toMatchObject({ paddlePriceId: 'pri_01hv8x2abcdef' })
+    expect(planRequest({ ...planForm(null), id: 'pro', name: 'Pro', paddlePriceId: 'price_1' })).toMatch(/Paddle price/)
+    expect(planRequest({ ...planForm(null), id: 'free', name: 'Free', paddlePriceId: 'pri_01hv8x2abcdef' })).toMatch(/Free is never sold/)
     expect(planRequest({ ...planForm(null), id: 'pro', name: 'Pro', rateMultiplier: '0' })).toMatch(/Rate multiplier/)
     expect(planRequest({ ...planForm(null), id: 'pro', name: 'Pro', generationConcurrency: '65' })).toMatch(/Concurrent/)
   })

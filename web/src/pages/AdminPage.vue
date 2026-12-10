@@ -5,6 +5,7 @@ import { LoaderCircle } from '@lucide/vue'
 import { admin } from '@/api/client'
 import type { AdminPlan } from '@/api/types'
 import AdminAudit from '@/components/admin/AdminAudit.vue'
+import AdminBilling from '@/components/admin/AdminBilling.vue'
 import AdminPlans from '@/components/admin/AdminPlans.vue'
 import AdminUsage from '@/components/admin/AdminUsage.vue'
 import AdminUsers from '@/components/admin/AdminUsers.vue'
@@ -19,6 +20,7 @@ const TABS = [
   { id: 'users', label: 'Users' },
   { id: 'usage', label: 'Usage' },
   { id: 'plans', label: 'Plans' },
+  { id: 'billing', label: 'Billing' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'audit', label: 'Audit' },
 ] as const
@@ -114,6 +116,7 @@ onBeforeUnmount(() => abort?.abort())
         <AdminUsers v-if="tab === 'users'" v-model:selected="selectedUser" :plans="plans" />
         <AdminUsage v-else-if="tab === 'usage'" @open-user="openUser" />
         <AdminPlans v-else-if="tab === 'plans'" :plans="plans" @saved="loadPlans" />
+        <AdminBilling v-else-if="tab === 'billing'" :plans="plans" />
         <GalleryReviewList v-else-if="tab === 'gallery'" />
         <AdminAudit v-else @open-user="openUser" />
       </div>

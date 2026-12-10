@@ -40,7 +40,7 @@ async function save() {
     editing.value = null
     emit('saved')
   } catch (e) {
-    error.value = e instanceof ApiError && e.status === 409 ? 'A plan with this id exists.' : (e as Error).message
+    error.value = e instanceof ApiError && e.status === 409 ? (e.message || 'A plan with this id exists.') : (e as Error).message
   } finally {
     saving.value = false
   }
@@ -125,6 +125,21 @@ const rows = computed(() =>
           <input id="plan-concurrency" v-model="form.generationConcurrency" class="input" inputmode="numeric" :placeholder="concurrencyPlaceholder" />
         </div>
       </div>
+      <div class="sm:col-span-2">
+        <label class="field-label" for="plan-price">Paddle price id</label>
+        <input
+          id="plan-price"
+          v-model="form.paddlePriceId"
+          class="input font-mono"
+          autocomplete="off"
+          :disabled="form.id === 'free'"
+          placeholder="pri_… (empty: not for sale)"
+        />
+        <p class="mt-1 text-xs text-ink-3">
+          The recurring price of this plan's product in Paddle. Subscribers at this price get this plan; an active plan with a price
+          is offered on the account page.
+        </p>
+      </div>
       <label class="flex items-center gap-2 text-sm sm:col-span-2">
         <input v-model="form.active" type="checkbox" class="size-4 accent-[var(--c-accent)]" />
         Active (offered to users)
@@ -156,6 +171,7 @@ const rows = computed(() =>
             <td class="py-2 pr-4">
               <span class="font-medium">{{ p.name }}</span> <span class="font-mono text-xs text-ink-3">{{ p.id }}</span>
               <span v-if="!p.active" class="ml-1 text-xs">(inactive)</span>
+              <div v-if="p.paddlePriceId" class="font-mono text-xs text-ink-3">{{ p.paddlePriceId }}</div>
             </td>
             <td class="py-2 pr-4 text-right">
               <div v-for="line in elevation" :key="line" class="whitespace-nowrap">{{ line }}</div>

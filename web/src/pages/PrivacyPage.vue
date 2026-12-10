@@ -60,6 +60,12 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
         account at any time from its page: all of the above is deleted with it.
       </p>
       <p class="mt-3 text-ink-2">
+        Paid plans are sold by Paddle (paddle.com), the merchant of record: Paddle handles the payment, taxes and invoices under its
+        own privacy policy, and your card details never reach this site or the API. While you are signed in and plans are for sale,
+        your account page loads Paddle's script to show prices and open its checkout. The API keeps, for your subscription, its
+        Paddle identifiers, status, price and renewal date. If you have a subscription, cancel it before deleting your account.
+      </p>
+      <p class="mt-3 text-ink-2">
         Without an account, the API also counts calls per day, under a pseudonym computed with a secret key from the IP address (for
         IPv6, from its network part), and whether they came from this site. The IP address itself is not stored, and these counts are deleted
         after 90 days.
