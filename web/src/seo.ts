@@ -74,6 +74,21 @@ export const INDEXED_PAGES: PageSeo[] = [
     title: 'Privacy · Elevation API',
     description: 'What Elevation API measures and stores: cookieless audience measurement and published generation statistics.',
   },
+  {
+    path: '/pricing',
+    title: 'Pricing · Elevation API',
+    description: 'Elevation API plans: free tools and free API keys, and a paid plan with higher quotas and rate limits.',
+  },
+  {
+    path: '/terms',
+    title: 'Terms of service · Elevation API',
+    description: 'The terms of use of elevationapi.com and the Elevation API: accounts, plans, payment through Paddle and fair use.',
+  },
+  {
+    path: '/refunds',
+    title: 'Refund policy · Elevation API',
+    description: 'Elevation API paid plans can be refunded within 14 days of any payment, through Paddle.',
+  },
 ]
 
 /**

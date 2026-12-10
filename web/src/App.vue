@@ -167,7 +167,10 @@ const pages: { to: string; label: string; isNew?: boolean }[] = [
         <RouterLink to="/about#support" class="inline-flex items-center gap-1.5 hover:text-ink">
           <Heart class="size-4 text-[#ea4aaa]" aria-hidden="true" /> Sponsor
         </RouterLink>
+        <RouterLink to="/pricing" class="hover:text-ink">Pricing</RouterLink>
         <RouterLink to="/privacy" class="hover:text-ink">Privacy</RouterLink>
+        <RouterLink to="/terms" class="hover:text-ink">Terms</RouterLink>
+        <RouterLink to="/refunds" class="hover:text-ink">Refunds</RouterLink>
         <span class="flex flex-wrap gap-1 sm:ml-auto">
           <a
             v-for="l in socialLinks"
