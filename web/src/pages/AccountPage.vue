@@ -14,11 +14,13 @@ import {
   quotaText,
   rateLimitLabel,
   rateLimitText,
+  salesOpen,
   subscriptionOngoing,
   subscriptionPriceText,
   subscriptionStatusText,
 } from '@/composables/accountData'
 import { onPaddleEvent, previewPrices, usePaddle } from '@/composables/paddle'
+import PlanLimits from '@/components/PlanLimits.vue'
 
 /**
  * Registered users: sign-in by emailed link (/account#login=…), the account's plan and this month's use, and its
@@ -157,13 +159,16 @@ const activating = ref(false)
 const activated = ref<string | null>(null)
 const openingPortal = ref(false)
 
-/** The plans the account can move to: for sale, not its own, and no subscription running. */
-const forSale = computed(() => {
+/** The paid plans the account could move to: not its own, and no subscription running. */
+const offered = computed(() => {
   const b = billingPlans.value
   const m = me.value
   if (!b?.checkout || !b.clientToken || !m || subscriptionOngoing(m.subscription)) return []
   return b.plans.filter((p) => p.priceId && p.plan.id !== m.plan.id)
 })
+/** Checkout opens here (see salesOpen): else the plans are only announced. */
+const canBuy = computed(() => !!billingPlans.value && salesOpen(billingPlans.value, window.location.hostname))
+const forSale = computed(() => (canBuy.value ? offered.value : []))
 
 /** Paid plans and their prices. Any failure just leaves the offer out: the rest of the page works. */
 async function loadBilling(signal: AbortSignal) {
@@ -457,8 +462,10 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
       <section v-if="me && forSale.length && !activating" class="mt-10">
         <h2 class="text-xl font-semibold">Upgrade</h2>
         <p class="mt-2 text-sm text-ink-2">
-          Higher limits for your keys and for this site while you are signed in. Billed by Paddle, our reseller; cancel at any time
-          from this page.
+          Higher limits for your keys and for this site while you are signed in. Billed monthly by Paddle, our reseller; cancel at
+          any time from this page. By upgrading you agree to the
+          <RouterLink to="/terms" class="text-accent hover:underline">terms of service</RouterLink>; see also the
+          <RouterLink to="/refunds" class="text-accent hover:underline">refund policy</RouterLink>.
         </p>
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
           <div v-for="p in forSale" :key="p.plan.id" class="card flex flex-col p-5">
@@ -466,24 +473,21 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
               <span class="text-lg font-semibold">{{ p.plan.name }}</span>
               <span v-if="prices[p.priceId!]" class="text-sm tabular-nums text-ink-2">{{ prices[p.priceId!] }}</span>
             </p>
-            <ul class="mt-3 flex-1 space-y-1 text-sm text-ink-2">
-              <li>
-                {{ p.plan.monthlyElevation === null ? 'No monthly quota on elevation calls' : `${formatCount(p.plan.monthlyElevation)} elevation calls a month` }}
-              </li>
-              <li>
-                {{ p.plan.monthlyGeneration === null ? 'No monthly quota on generations' : `${formatCount(p.plan.monthlyGeneration)} generations a month` }}
-              </li>
-              <li v-for="l in p.plan.rateLimits.filter((r) => r.policy === 'point' || r.policy === 'model')" :key="l.policy">
-                {{ rateLimitLabel(l.policy) }}: {{ rateLimitText(l) }}
-              </li>
-              <li v-if="p.plan.generationThrottle">Generations: {{ generationThrottleText(p.plan.generationThrottle) }}</li>
-            </ul>
+            <PlanLimits :plan="p.plan" class="mt-3 flex-1" />
             <button type="button" class="btn btn-primary mt-4" :disabled="buying !== null" @click="upgrade(p.priceId!)">
               <LoaderCircle v-if="buying === p.priceId" class="size-4 animate-spin" /><Sparkles v-else class="size-4" /> Upgrade to
               {{ p.plan.name }}
             </button>
           </div>
         </div>
+      </section>
+
+      <section v-if="me && offered.length && !canBuy" class="mt-10">
+        <h2 class="text-xl font-semibold">Paid plans open soon</h2>
+        <p class="mt-2 text-sm text-ink-2">
+          Plans with higher limits will be for sale here shortly. See the
+          <RouterLink to="/pricing" class="text-accent hover:underline">pricing</RouterLink> page.
+        </p>
       </section>
 
       <!-- API keys -->

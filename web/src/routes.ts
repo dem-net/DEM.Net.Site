@@ -60,6 +60,9 @@ export const routes: RouteRecordRaw[] = [
   { path: '/admin', name: 'admin', component: () => import('./pages/AdminPage.vue'), meta: { title: 'Admin' } },
   { path: '/about', name: 'about', component: () => import('./pages/AboutPage.vue'), meta: { title: 'About' } },
   { path: '/privacy', name: 'privacy', component: () => import('./pages/PrivacyPage.vue'), meta: { title: 'Privacy' } },
+  { path: '/pricing', name: 'pricing', component: () => import('./pages/PricingPage.vue'), meta: { title: 'Pricing' } },
+  { path: '/terms', name: 'terms', component: () => import('./pages/TermsPage.vue'), meta: { title: 'Terms of service' } },
+  { path: '/refunds', name: 'refunds', component: () => import('./pages/RefundsPage.vue'), meta: { title: 'Refund policy' } },
   // Registered as the OAuth redirect URI on Sketchfab: the path must not change.
   {
     path: '/sketchfab_oauth2',

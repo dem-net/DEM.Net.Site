@@ -16,6 +16,7 @@ import {
   rateLimitLabel,
   rateLimitText,
   shortRateText,
+  salesOpen,
   subscriptionOngoing,
   subscriptionPriceText,
   subscriptionStatusText,
@@ -123,6 +124,16 @@ describe('billing', () => {
     expect(subscriptionOngoing({ status: 'paused', endsAt: null })).toBe(true)
     expect(subscriptionOngoing({ status: 'active', endsAt: '2027-01-09T00:00:00Z' })).toBe(false)
     expect(subscriptionOngoing({ status: 'canceled', endsAt: null })).toBe(false)
+  })
+
+  it('opens the checkout in production, and in the sandbox only locally', () => {
+    const live = { checkout: true, clientToken: 'live_x', environment: 'production' as const }
+    const sandbox = { checkout: true, clientToken: 'test_x', environment: 'sandbox' as const }
+    expect(salesOpen(live, 'elevationapi.com')).toBe(true)
+    expect(salesOpen(sandbox, 'elevationapi.com')).toBe(false)
+    expect(salesOpen(sandbox, 'localhost')).toBe(true)
+    expect(salesOpen({ ...live, checkout: false }, 'elevationapi.com')).toBe(false)
+    expect(salesOpen({ ...live, clientToken: null }, 'localhost')).toBe(false)
   })
 })
 

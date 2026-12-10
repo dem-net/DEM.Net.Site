@@ -61,8 +61,9 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
       </p>
       <p class="mt-3 text-ink-2">
         Paid plans are sold by Paddle (paddle.com), the merchant of record: Paddle handles the payment, taxes and invoices under its
-        own privacy policy, and your card details never reach this site or the API. While you are signed in and plans are for sale,
-        your account page loads Paddle's script to show prices and open its checkout. The API keeps, for your subscription, its
+        own privacy policy, and your card details never reach this site or the API. While plans are for sale, the
+        <RouterLink to="/pricing" class="text-accent hover:underline">pricing</RouterLink> page, and your account page while you
+        are signed in, load Paddle's script to show prices for your country and open its checkout. The API keeps, for your subscription, its
         Paddle identifiers, status, price and renewal date. If you have a subscription, cancel it before deleting your account.
       </p>
       <p class="mt-3 text-ink-2">
@@ -104,6 +105,7 @@ const optedOut = document.cookie.split('; ').includes('analytics_optout=1')
         <li>OpenFreeMap, OpenTopoMap and the AWS terrain tiles, for the map;</li>
         <li>Photon (komoot), for place search, and the place name of the area you choose;</li>
         <li>Google Fonts, for the font;</li>
+        <li>Paddle, on the pricing page and on your account page, for prices and payment;</li>
         <li>Sketchfab, only when you choose to publish a model there.</li>
       </ul>
     </section>
