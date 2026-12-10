@@ -5,6 +5,7 @@ import type {
   AdminPlanRequest,
   AdminUser,
   AdminUserChange,
+  BillingPlans,
   DailyUsageRow,
   GenerationThrottle,
   Quota,
@@ -368,4 +369,16 @@ export function subscriptionStatusText(status: string): string {
 /** Still billed, or may be again (paused): it must be canceled before the account can be deleted. Same rule as the API. */
 export function subscriptionOngoing(s: Pick<Subscription, 'status' | 'endsAt'> | null): boolean {
   return !!s && s.status !== 'canceled' && s.endsAt === null
+}
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+
+/**
+ * Paid plans can be bought from this page: Paddle is set up and, on the public site, in production. While the API
+ * uses Paddle's sandbox (e.g. during Paddle's website review), the deployed site shows prices but no checkout, since
+ * anyone could pay there with a test card; the checkout still opens on a local dev server.
+ */
+export function salesOpen(b: Pick<BillingPlans, 'checkout' | 'clientToken' | 'environment'>, hostname: string): boolean {
+  if (!b.checkout || !b.clientToken) return false
+  return b.environment === 'production' || LOCAL_HOSTS.includes(hostname)
 }

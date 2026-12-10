@@ -5,6 +5,7 @@ import { LoaderCircle } from '@lucide/vue'
 import { billing as billingApi } from '@/api/client'
 import type { BillingPlan } from '@/api/types'
 import PlanLimits from '@/components/PlanLimits.vue'
+import { salesOpen } from '@/composables/accountData'
 import { previewPrices, usePaddle } from '@/composables/paddle'
 
 /**
@@ -13,6 +14,8 @@ import { previewPrices, usePaddle } from '@/composables/paddle'
  */
 const plans = shallowRef<BillingPlan[]>([])
 const prices = ref<Record<string, string>>({})
+/** Paid plans can be bought now (else announced: "Opens soon"). */
+const canBuy = ref(false)
 const loading = ref(true)
 const error = ref<string | null>(null)
 const abort = new AbortController()
@@ -21,6 +24,7 @@ async function load() {
   try {
     const b = await billingApi.plans(abort.signal)
     plans.value = b.plans
+    canBuy.value = salesOpen(b, window.location.hostname)
     loading.value = false
     const priceIds = b.plans.flatMap((p) => (p.priceId ? [p.priceId] : []))
     if (b.checkout && b.clientToken && priceIds.length) {
@@ -64,7 +68,8 @@ onBeforeUnmount(() => abort.abort())
         </p>
         <p class="mt-1 text-xs text-ink-3">{{ p.priceId ? 'Taxes included, for your country. Billed monthly.' : 'No card needed.' }}</p>
         <PlanLimits :plan="p.plan" class="mt-4 flex-1" />
-        <RouterLink to="/account" class="btn mt-6" :class="p.priceId ? 'btn-primary' : 'btn-secondary'">
+        <span v-if="p.priceId && !canBuy" class="btn btn-secondary mt-6 cursor-default opacity-70" aria-disabled="true">Opens soon</span>
+        <RouterLink v-else to="/account" class="btn mt-6" :class="p.priceId ? 'btn-primary' : 'btn-secondary'">
           {{ p.priceId ? `Get ${p.plan.name}` : 'Create a free account' }}
         </RouterLink>
       </div>

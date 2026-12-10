@@ -14,6 +14,7 @@ import {
   quotaText,
   rateLimitLabel,
   rateLimitText,
+  salesOpen,
   subscriptionOngoing,
   subscriptionPriceText,
   subscriptionStatusText,
@@ -158,13 +159,16 @@ const activating = ref(false)
 const activated = ref<string | null>(null)
 const openingPortal = ref(false)
 
-/** The plans the account can move to: for sale, not its own, and no subscription running. */
-const forSale = computed(() => {
+/** The paid plans the account could move to: not its own, and no subscription running. */
+const offered = computed(() => {
   const b = billingPlans.value
   const m = me.value
   if (!b?.checkout || !b.clientToken || !m || subscriptionOngoing(m.subscription)) return []
   return b.plans.filter((p) => p.priceId && p.plan.id !== m.plan.id)
 })
+/** Checkout opens here (see salesOpen): else the plans are only announced. */
+const canBuy = computed(() => !!billingPlans.value && salesOpen(billingPlans.value, window.location.hostname))
+const forSale = computed(() => (canBuy.value ? offered.value : []))
 
 /** Paid plans and their prices. Any failure just leaves the offer out: the rest of the page works. */
 async function loadBilling(signal: AbortSignal) {
@@ -476,6 +480,14 @@ const example = computed(() => `curl -H "X-API-Key: ${created.value?.key ?? 'ek_
             </button>
           </div>
         </div>
+      </section>
+
+      <section v-if="me && offered.length && !canBuy" class="mt-10">
+        <h2 class="text-xl font-semibold">Paid plans open soon</h2>
+        <p class="mt-2 text-sm text-ink-2">
+          Plans with higher limits will be for sale here shortly. See the
+          <RouterLink to="/pricing" class="text-accent hover:underline">pricing</RouterLink> page.
+        </p>
       </section>
 
       <!-- API keys -->
